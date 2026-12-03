@@ -283,23 +283,14 @@ namespace ARFunctionLab
                 status.text = "Discontinuities were separated instead of connected.";
 
             CrossSectionCurve curve = crossSection != null ? crossSection.LastCurve : null;
-            if (curve != null && curve.IsEmpty && (curve.HasGaps || curve.OutsideDomain))
+            string cutMessage = CrossSectionStatus.Describe(curve);
+            if (cutMessage != "")
             {
-                // Nothing is drawable here. Say so quietly: an empty cut is a fact about the
-                // function, not a mistake the user made.
-                status.text = curve.OutsideDomain
-                    ? "No cut here: the plane is outside the plotted domain."
-                    : "No cut here: the surface is undefined along this line.";
-            }
-            else if (curve != null && curve.Discontinuities > 0)
-            {
-                status.color = CrossSectionDisplay.BreakColor;
-                status.text = "The cut separates at discontinuities, marked in red.";
-            }
-            else if (curve != null && curve.HasGaps)
-            {
-                status.color = CrossSectionDisplay.BreakColor;
-                status.text = "The cut breaks where the surface is undefined, marked in red.";
+                status.text = cutMessage;
+                // An empty result is useful information rather than an error. Partial cuts use
+                // the warning color to match their red break markers.
+                if (curve != null && !curve.IsEmpty && curve.HasGaps)
+                    status.color = CrossSectionDisplay.BreakColor;
             }
 
             if (draftChanged && status.text != "Edited") status.text = "Edited. " + status.text;
