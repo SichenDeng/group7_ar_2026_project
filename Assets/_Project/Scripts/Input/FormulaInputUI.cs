@@ -34,6 +34,14 @@ namespace ARFunctionLab
             Editor = new FormulaEditor();
             Image background = UIFactory.Panel("Panel", transform, 0, 0, 704, 844, UIFactory.Paper);
             UIFactory.Round(background);
+            UIFactory.SpatialBorder(background, 0.34f);
+            if (UIFactory.SpatialMode)
+            {
+                Image rail = UIFactory.Panel("Spatial accent", transform, 0, 18, 5, 808, UIFactory.Accent);
+                UIFactory.Round(rail);
+                UIFactory.Label("Spatial mode", transform, 486, 26, 120, 22, "SPATIAL", 14, UIFactory.Accent)
+                    .alignment = TextAlignmentOptions.Center;
+            }
             UIFactory.Label("App name", transform, 28, 24, 550, 32, "AR Function Lab", 22, UIFactory.Muted);
             UIFactory.Button("More", transform, 624, 18, 52, 44, "···", ToggleMenu);
             UIFactory.Label("Prefix", transform, 28, 88, 55, 148, "z =", 32, UIFactory.Ink);
@@ -42,16 +50,18 @@ namespace ARFunctionLab
             status = UIFactory.Label("Status", transform, 28, 252, 648, 48, "", 18, UIFactory.Muted);
             status.textWrappingMode = TextWrappingModes.Normal;
             status.alignment = TextAlignmentOptions.TopLeft;
-            Image rangePanel = UIFactory.Panel("Range controls", transform, 28, 310, 648, 52, Color.white);
+            Image rangePanel = UIFactory.Panel("Range controls", transform, 28, 310, 648, 52, UIFactory.Card);
             UIFactory.Round(rangePanel);
+            UIFactory.SpatialBorder(rangePanel);
             rangeLabel = UIFactory.Label("Range value", rangePanel.transform, 12, 0, 376, 52, "", 24, UIFactory.Ink);
             rangeLabel.alignment = TextAlignmentOptions.Center;
             Button expand = UIFactory.Button("Expand range", rangePanel.transform, 400, 0, 116, 52, "× 2", delegate { ChangeRange(true); });
             Button shrink = UIFactory.Button("Shrink range", rangePanel.transform, 528, 0, 120, 52, "÷ 2", delegate { ChangeRange(false); });
             expand.GetComponent<Image>().color = UIFactory.SelectedTab;
             shrink.GetComponent<Image>().color = UIFactory.SelectedTab;
-            Image cutPanel = UIFactory.Panel("Cross section controls", transform, 28, 370, 648, 94, Color.white);
+            Image cutPanel = UIFactory.Panel("Cross section controls", transform, 28, 370, 648, 94, UIFactory.Card);
             UIFactory.Round(cutPanel);
+            UIFactory.SpatialBorder(cutPanel);
             cutToggle = UIFactory.Button("Toggle cut", cutPanel.transform, 0, 0, 150, 52, "Cut", ToggleCut);
             Button axisButton = UIFactory.Button("Cut axis", cutPanel.transform, 158, 0, 90, 52, "", SwapCutAxis);
             cutAxisLabel = axisButton.GetComponentInChildren<TextMeshProUGUI>();
@@ -230,9 +240,9 @@ namespace ARFunctionLab
         private void RefreshCutRow()
         {
             CrossSectionSettings cut = plotter.crossSection;
-            cutToggle.GetComponent<Image>().color = cut.enabled ? UIFactory.SelectedTab : Color.white;
+            cutToggle.GetComponent<Image>().color = cut.enabled ? UIFactory.SelectedTab : UIFactory.ControlSurface;
             cutAxisLabel.text = cut.axis == CrossSectionAxis.X ? "<i>x</i>" : "<i>y</i>";
-            cutValueButton.GetComponent<Image>().color = cutEditing ? UIFactory.SelectedTab : Color.white;
+            cutValueButton.GetComponent<Image>().color = cutEditing ? UIFactory.SelectedTab : UIFactory.ControlSurface;
             double sliderMin;
             double sliderMax;
             CrossSectionSettings.GetFixedRange(plotter.settings, cut.axis, out sliderMin, out sliderMax);

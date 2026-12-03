@@ -7,13 +7,17 @@ namespace ARFunctionLab
 {
     public static class UIFactory
     {
-        public static readonly Color Ink = new Color(0.08f, 0.16f, 0.25f);
-        public static readonly Color Accent = new Color(0.07f, 0.40f, 0.71f);
-        public static readonly Color Muted = new Color(0.35f, 0.43f, 0.52f);
-        public static readonly Color Paper = new Color(0.941f, 0.965f, 0.988f);
-        public static readonly Color ActionKey = new Color(0.86f, 0.91f, 0.95f);
-        public static readonly Color SelectedTab = new Color(0.74f, 0.87f, 0.97f);
-        public static readonly Color MenuBackground = new Color(0.87f, 0.92f, 0.97f);
+        /// <summary>Quest uses a translucent high-contrast theme; desktop keeps the original paper UI.</summary>
+        public static bool SpatialMode;
+        public static Color Ink { get { return SpatialMode ? new Color(0.91f, 0.96f, 1f) : new Color(0.08f, 0.16f, 0.25f); } }
+        public static Color Accent { get { return SpatialMode ? new Color(0.18f, 0.72f, 0.95f) : new Color(0.07f, 0.40f, 0.71f); } }
+        public static Color Muted { get { return SpatialMode ? new Color(0.62f, 0.72f, 0.82f) : new Color(0.35f, 0.43f, 0.52f); } }
+        public static Color Paper { get { return SpatialMode ? new Color(0.025f, 0.055f, 0.09f, 0.82f) : new Color(0.941f, 0.965f, 0.988f); } }
+        public static Color Card { get { return SpatialMode ? new Color(0.065f, 0.12f, 0.18f, 0.92f) : Color.white; } }
+        public static Color ControlSurface { get { return SpatialMode ? new Color(0.10f, 0.18f, 0.25f, 0.96f) : Color.white; } }
+        public static Color ActionKey { get { return SpatialMode ? new Color(0.12f, 0.23f, 0.32f, 0.98f) : new Color(0.86f, 0.91f, 0.95f); } }
+        public static Color SelectedTab { get { return SpatialMode ? new Color(0.08f, 0.38f, 0.55f, 0.98f) : new Color(0.74f, 0.87f, 0.97f); } }
+        public static Color MenuBackground { get { return SpatialMode ? new Color(0.035f, 0.09f, 0.14f, 0.98f) : new Color(0.87f, 0.92f, 0.97f); } }
         public static TMP_FontAsset Font;
         private static Sprite rounded;
 
@@ -44,6 +48,15 @@ namespace ARFunctionLab
         {
             image.sprite = Rounded;
             image.type = Image.Type.Sliced;
+        }
+
+        public static void SpatialBorder(Image image, float alpha = 0.24f)
+        {
+            if (!SpatialMode) return;
+            Outline border = image.gameObject.AddComponent<Outline>();
+            border.effectColor = new Color(Accent.r, Accent.g, Accent.b, alpha);
+            border.effectDistance = new Vector2(1.5f, -1.5f);
+            border.useGraphicAlpha = true;
         }
 
         public static RectTransform Rect(string name, Transform parent, float x, float y, float width, float height)
@@ -82,7 +95,7 @@ namespace ARFunctionLab
 
         public static Button Button(string name, Transform parent, float x, float y, float width, float height, string text, UnityAction action, bool primary = false)
         {
-            Image image = Panel(name, parent, x, y, width, height, primary ? Accent : Color.white);
+            Image image = Panel(name, parent, x, y, width, height, primary ? Accent : ControlSurface);
             Round(image);
             Button button = image.gameObject.AddComponent<Button>();
             button.targetGraphic = image;

@@ -49,8 +49,7 @@ namespace ARFunctionLab
                 "Graph equation",
                 typeof(RectTransform),
                 typeof(Canvas),
-                typeof(Image),
-                typeof(FaceCamera));
+                typeof(Image));
             card = item.GetComponent<RectTransform>();
             card.SetParent(transform, false);
             card.sizeDelta = new Vector2(640, 118);
