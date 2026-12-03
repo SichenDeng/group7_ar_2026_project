@@ -5,8 +5,6 @@ Shader "AR Function Lab/Surface"
         _BaseColor ("Surface Color", Color) = (0.12, 0.65, 0.74, 1)
         _GridColor ("Grid Color", Color) = (0.04, 0.22, 0.3, 1)
         _GridCount ("Grid Count", Float) = 16
-        _RimColor ("Rim Color", Color) = (0.16, 0.78, 0.9, 1)
-        _RimStrength ("Rim Strength", Range(0, 1)) = 0.28
     }
     SubShader
     {
@@ -33,23 +31,19 @@ Shader "AR Function Lab/Surface"
                 float4 positionCS : SV_POSITION;
                 float3 normalWS : TEXCOORD0;
                 float2 uv : TEXCOORD1;
-                float3 positionWS : TEXCOORD2;
                 UNITY_VERTEX_OUTPUT_STEREO
             };
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseColor;
                 float4 _GridColor;
-                float4 _RimColor;
                 float _GridCount;
-                float _RimStrength;
             CBUFFER_END
             Varyings Vert(Attributes input)
             {
                 Varyings output;
                 UNITY_SETUP_INSTANCE_ID(input);
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
-                output.positionWS = TransformObjectToWorld(input.positionOS.xyz);
-                output.positionCS = TransformWorldToHClip(output.positionWS);
+                output.positionCS = TransformObjectToHClip(input.positionOS.xyz);
                 output.normalWS = TransformObjectToWorldNormal(input.normalOS);
                 output.uv = input.uv;
                 return output;
@@ -62,9 +56,6 @@ Shader "AR Function Lab/Surface"
                 float2 distance = abs(frac(gridUV - 0.5) - 0.5) / max(fwidth(gridUV), 0.0001);
                 float grid = 1 - saturate(min(distance.x, distance.y));
                 float3 color = lerp(_BaseColor.rgb * light, _GridColor.rgb, grid * 0.55);
-                float3 viewDirection = normalize(GetWorldSpaceViewDir(input.positionWS));
-                float rim = pow(1 - saturate(abs(dot(normalize(input.normalWS), viewDirection))), 2);
-                color += _RimColor.rgb * rim * _RimStrength;
                 return half4(color, 1);
             }
             ENDHLSL
