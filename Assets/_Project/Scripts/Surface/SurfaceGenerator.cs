@@ -11,6 +11,7 @@ namespace ARFunctionLab
         public int TotalSamples;
         public int UndefinedSamples;
         public int ExcludedSamples;
+        public int DiscontinuityTriangles;
         public int Triangles;
         public double Milliseconds;
     }
@@ -31,6 +32,7 @@ namespace ARFunctionLab
             int[] vertexMap = new int[count];
             int undefined = 0;
             int excluded = 0;
+            int discontinuities = 0;
             for (int j = 0; j < size; j++)
             {
                 double y = settings.yMin + (settings.yMax - settings.yMin) * j / settings.cells;
@@ -58,8 +60,10 @@ namespace ARFunctionLab
                     int b = a + 1;
                     int c = a + size;
                     int d = c + 1;
-                    AddTriangle(a, c, b, valid, samples, vertexMap, vertices, uv, triangles, size);
-                    AddTriangle(b, c, d, valid, samples, vertexMap, vertices, uv, triangles, size);
+                    if (AddTriangle(a, c, b, valid, samples, vertexMap, vertices, uv, triangles, size,
+                        formula, parameters, settings.maximumAbsoluteHeight)) discontinuities++;
+                    if (AddTriangle(b, c, d, valid, samples, vertexMap, vertices, uv, triangles, size,
+                        formula, parameters, settings.maximumAbsoluteHeight)) discontinuities++;
                 }
             }
             if (triangles.Count == 0)
@@ -82,6 +86,7 @@ namespace ARFunctionLab
                 TotalSamples = count,
                 UndefinedSamples = undefined,
                 ExcludedSamples = excluded,
+                DiscontinuityTriangles = discontinuities,
                 Triangles = triangles.Count / 3,
                 Milliseconds = timer.Elapsed.TotalMilliseconds
             };
@@ -89,12 +94,30 @@ namespace ARFunctionLab
             return true;
         }
 
-        private void AddTriangle(int a, int b, int c, bool[] valid, Vector3[] samples, int[] map, List<Vector3> vertices, List<Vector2> uv, List<int> triangles, int size)
+        private bool AddTriangle(
+            int a,
+            int b,
+            int c,
+            bool[] valid,
+            Vector3[] samples,
+            int[] map,
+            List<Vector3> vertices,
+            List<Vector2> uv,
+            List<int> triangles,
+            int size,
+            ParsedFormula formula,
+            IDictionary<string, double> parameters,
+            double maximumAbsoluteHeight)
         {
-            if (!valid[a] || !valid[b] || !valid[c]) return;
+            if (!valid[a] || !valid[b] || !valid[c]) return false;
+            if (!DiscontinuityDetector.IsContinuous(formula, parameters, samples[a], samples[b], maximumAbsoluteHeight)
+                || !DiscontinuityDetector.IsContinuous(formula, parameters, samples[b], samples[c], maximumAbsoluteHeight)
+                || !DiscontinuityDetector.IsContinuous(formula, parameters, samples[c], samples[a], maximumAbsoluteHeight))
+                return true;
             AddVertex(a, samples, map, vertices, uv, triangles, size);
             AddVertex(b, samples, map, vertices, uv, triangles, size);
             AddVertex(c, samples, map, vertices, uv, triangles, size);
+            return false;
         }
 
         private void AddVertex(int index, Vector3[] samples, int[] map, List<Vector3> vertices, List<Vector2> uv, List<int> triangles, int size)

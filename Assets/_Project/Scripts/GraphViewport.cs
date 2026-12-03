@@ -1,36 +1,62 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace ARFunctionLab
 {
     public class GraphViewport : MonoBehaviour
     {
+        public const float MinimumScale = 0.55f;
+        public const float MaximumScale = 1.8f;
+
         private Camera view;
         private SurfacePlotter plotter;
         private GraphDisplay display;
+        private CrossSectionDisplay crossSection;
         private Transform content;
         private bool quest;
+        private float questBaseScale = 1f;
+        private float scaleMultiplier = 1f;
         private int screenWidth, screenHeight;
         public RectTransform Sidebar;
         public RectTransform Controls;
 
-        public void Initialize(Camera camera, SurfacePlotter target, GraphDisplay grid, Transform graphContent, bool isQuest)
+        public void Initialize(Camera camera, SurfacePlotter target, GraphDisplay grid, CrossSectionDisplay cut, Transform graphContent, bool isQuest)
         {
             view = camera;
             plotter = target;
             display = grid;
+            crossSection = cut;
             content = graphContent;
             quest = isQuest;
             plotter.SurfaceChanged += Refresh;
+            plotter.CrossSectionChanged += RefreshCrossSection;
+        }
+
+        /// <summary>Rebuilds only the cutting plane, leaving the mesh and camera fit untouched.</summary>
+        private void RefreshCrossSection()
+        {
+            if (crossSection == null || plotter.LastResult == null) return;
+            Dictionary<string, double> parameters;
+            string message;
+            if (!plotter.settings.TryGetParameters(out parameters, out message)) return;
+            crossSection.Build(
+                plotter.CurrentFormula,
+                plotter.settings,
+                parameters,
+                plotter.crossSection,
+                plotter.LastResult.Mesh.bounds);
         }
 
         private void Refresh()
         {
             display.Build(plotter.settings, plotter.LastResult.Mesh.bounds);
+            RefreshCrossSection();
             content.localPosition = -display.LocalBounds.center;
             if (quest)
             {
                 Vector3 size = display.LocalBounds.size;
-                transform.localScale = Vector3.one * (0.9f / Mathf.Max(size.x, size.y, size.z));
+                questBaseScale = 0.9f / Mathf.Max(size.x, size.y, size.z);
+                ApplyQuestScale();
             }
             else Fit();
         }
@@ -84,15 +110,36 @@ namespace ARFunctionLab
             Fit();
         }
 
+        public void ScaleBy(float factor)
+        {
+            if (!quest || factor <= 0) return;
+            scaleMultiplier = ClampScale(scaleMultiplier * factor);
+            ApplyQuestScale();
+        }
+
+        public static float ClampScale(float value)
+        {
+            return Mathf.Clamp(value, MinimumScale, MaximumScale);
+        }
+
+        private void ApplyQuestScale()
+        {
+            transform.localScale = Vector3.one * questBaseScale * scaleMultiplier;
+        }
+
         public void ResetView()
         {
             transform.rotation = Quaternion.identity;
+            scaleMultiplier = 1f;
+            if (quest) ApplyQuestScale();
             Fit();
         }
 
         private void OnDestroy()
         {
-            if (plotter != null) plotter.SurfaceChanged -= Refresh;
+            if (plotter == null) return;
+            plotter.SurfaceChanged -= Refresh;
+            plotter.CrossSectionChanged -= RefreshCrossSection;
         }
     }
 }

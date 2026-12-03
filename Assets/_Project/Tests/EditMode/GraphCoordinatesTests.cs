@@ -23,5 +23,27 @@ namespace ARFunctionLab.Tests
 
             Assert.That(unityPoint, Is.EqualTo(new Vector3(2f, 5f, 3f)));
         }
+
+        [Test]
+        public void SpatialLabelsStayUprightWhenHeadIsTilted()
+        {
+            Vector3 cameraForward = new Vector3(1f, -0.75f, 1f).normalized;
+            Quaternion rotation = FaceCamera.UprightRotation(cameraForward, Quaternion.identity);
+
+            Vector3 labelUp = rotation * Vector3.up;
+            Vector3 labelForward = rotation * Vector3.forward;
+            Vector3 expectedForward = Vector3.ProjectOnPlane(cameraForward, Vector3.up).normalized;
+            Assert.That(Vector3.Dot(labelUp, Vector3.up), Is.EqualTo(1f).Within(1e-5f));
+            Assert.That(Vector3.Dot(labelForward, expectedForward), Is.EqualTo(1f).Within(1e-5f));
+        }
+
+        [Test]
+        public void SpatialLabelsKeepTheirOrientationWhenLookingStraightUp()
+        {
+            Quaternion fallback = Quaternion.Euler(0, 37, 0);
+            Quaternion rotation = FaceCamera.UprightRotation(Vector3.up, fallback);
+
+            Assert.That(Quaternion.Angle(rotation, fallback), Is.LessThan(1e-5f));
+        }
     }
 }

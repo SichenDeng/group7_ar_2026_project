@@ -74,6 +74,40 @@ namespace ARFunctionLab.Tests
             }
         }
 
+        [Test]
+        public void TangentSurfaceDoesNotBridgeAcrossVerticalAsymptote()
+        {
+            SurfaceSettings settings = ValidSettings(cells: 8);
+            settings.xMin = 1;
+            settings.xMax = 2;
+            settings.yMin = -1;
+            settings.yMax = 1;
+            settings.maximumAbsoluteHeight = 1000;
+
+            SurfaceResult result = Generate("tan(x)", settings);
+            try
+            {
+                float asymptote = Mathf.PI * 0.5f;
+                int[] triangles = result.Mesh.triangles;
+                Vector3[] vertices = result.Mesh.vertices;
+                for (int i = 0; i < triangles.Length; i += 3)
+                {
+                    float x0 = vertices[triangles[i]].x;
+                    float x1 = vertices[triangles[i + 1]].x;
+                    float x2 = vertices[triangles[i + 2]].x;
+                    float minimum = Mathf.Min(x0, Mathf.Min(x1, x2));
+                    float maximum = Mathf.Max(x0, Mathf.Max(x1, x2));
+                    Assert.That(minimum < asymptote && maximum > asymptote, Is.False,
+                        "A triangle crossed the tan(x) asymptote.");
+                }
+                Assert.That(result.DiscontinuityTriangles, Is.GreaterThan(0));
+            }
+            finally
+            {
+                Object.DestroyImmediate(result.Mesh);
+            }
+        }
+
         private static SurfaceSettings ValidSettings(int cells)
         {
             return new SurfaceSettings
