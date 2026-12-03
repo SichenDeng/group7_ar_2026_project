@@ -15,6 +15,7 @@ namespace ARFunctionLab
         private static readonly Color YColor = new Color(0.25f, 0.8f, 0.5f);
         private static readonly Color ZColor = new Color(0.4f, 0.65f, 1);
         private static readonly Color TickColor = new Color(0.64f, 0.7f, 0.8f);
+        private static readonly Color FrameColor = new Color(0.55f, 0.7f, 0.86f, 0.7f);
 
         public static double TickStep(double length)
         {
@@ -38,31 +39,35 @@ namespace ARFunctionLab
             span = Mathf.Max(xMax - xMin, yMax - yMin);
             float zMin = Mathf.Min(0, surface.min.y) - span * 0.04f;
             float zMax = Mathf.Max(0, surface.max.y) + span * 0.08f;
-            Color grid = new Color(0.35f, 0.45f, 0.6f, 0.35f);
+            Color grid = new Color(0.35f, 0.45f, 0.6f, 0.3f);
             ForTicks(settings.xMin, settings.xMax, value =>
             {
                 float x = (float)value;
-                AddLine("Grid x", new Vector3(x, 0, yMin), new Vector3(x, 0, yMax), grid, span * 0.001f);
+                AddLine("Grid x", new Vector3(x, 0, yMin), new Vector3(x, 0, yMax), grid, span * 0.0008f);
                 if (IsLabelTick(value, xMax - xMin))
                     AddLabel(Number(value), new Vector3(x, 0, yMin - span * 0.055f), TickColor, false);
             });
             ForTicks(settings.yMin, settings.yMax, value =>
             {
                 float y = (float)value;
-                AddLine("Grid y", new Vector3(xMin, 0, y), new Vector3(xMax, 0, y), grid, span * 0.001f);
+                AddLine("Grid y", new Vector3(xMin, 0, y), new Vector3(xMax, 0, y), grid, span * 0.0008f);
                 if (IsLabelTick(value, yMax - yMin) && Math.Abs(value - yMin) > span * 1e-6)
                     AddLabel(Number(value), new Vector3(xMin - span * 0.055f, 0, y), TickColor, false);
             });
+            AddLine("Frame front", new Vector3(xMin, 0, yMin), new Vector3(xMax, 0, yMin), FrameColor, span * 0.0016f);
+            AddLine("Frame back", new Vector3(xMin, 0, yMax), new Vector3(xMax, 0, yMax), FrameColor, span * 0.0016f);
+            AddLine("Frame left", new Vector3(xMin, 0, yMin), new Vector3(xMin, 0, yMax), FrameColor, span * 0.0016f);
+            AddLine("Frame right", new Vector3(xMax, 0, yMin), new Vector3(xMax, 0, yMax), FrameColor, span * 0.0016f);
             // Draw true coordinate axes only when they intersect the plotting rectangle.
             if (yMin <= 0 && yMax >= 0)
-                AddLine("X axis", new Vector3(xMin, 0, 0), new Vector3(xMax, 0, 0), XColor, span * 0.0025f);
+                AddLine("X axis", new Vector3(xMin, 0, 0), new Vector3(xMax, 0, 0), XColor, span * 0.0032f);
             if (xMin <= 0 && xMax >= 0)
-                AddLine("Y axis", new Vector3(0, 0, yMin), new Vector3(0, 0, yMax), YColor, span * 0.0025f);
+                AddLine("Y axis", new Vector3(0, 0, yMin), new Vector3(0, 0, yMax), YColor, span * 0.0032f);
             AddLabel("x", new Vector3(xMax + span * 0.05f, 0, Mathf.Clamp(0, yMin, yMax)), XColor, true);
             AddLabel("y", new Vector3(Mathf.Clamp(0, xMin, xMax), 0, yMax + span * 0.05f), YColor, true);
             if (xMin <= 0 && xMax >= 0 && yMin <= 0 && yMax >= 0)
             {
-                AddLine("Z axis", new Vector3(0, zMin, 0), new Vector3(0, zMax, 0), ZColor, span * 0.0025f);
+                AddLine("Z axis", new Vector3(0, zMin, 0), new Vector3(0, zMax, 0), ZColor, span * 0.0032f);
                 AddLabel("z", new Vector3(0, zMax + span * 0.04f, 0), ZColor, true);
                 ForTicks(zMin, zMax, value =>
                 {

@@ -10,6 +10,12 @@ namespace ARFunctionLab
             return formula == null ? "" : "z = " + RightHandSide(formula.Source).Trim();
         }
 
+        public static string FormatCutLabel(CrossSectionAxis axis, double value)
+        {
+            char fixedVariable = axis == CrossSectionAxis.X ? 'x' : 'y';
+            return "Cut: " + fixedVariable + " = " + value.ToString("G6", CultureInfo.InvariantCulture);
+        }
+
         public static string Format(ParsedFormula formula, CrossSectionAxis axis, double value)
         {
             if (formula == null) return "";

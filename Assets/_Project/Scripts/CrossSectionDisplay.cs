@@ -16,7 +16,8 @@ namespace ARFunctionLab
         public Material lineMaterial;
         public static readonly Color CurveColor = new Color(1f, 0.62f, 0.17f);
         public static readonly Color BreakColor = new Color(0.93f, 0.26f, 0.26f);
-        private static readonly Color PlaneColor = new Color(1f, 0.72f, 0.34f, 0.15f);
+        private static readonly Color PlaneColor = new Color(1f, 0.72f, 0.34f, 0.13f);
+        private static readonly Color PlaneEdgeColor = new Color(1f, 0.67f, 0.2f, 0.72f);
         private static readonly Color HandleColor = new Color(1f, 0.62f, 0.17f, 0.95f);
 
         /// <summary>The most recent sample, so the panel can explain an incomplete curve.</summary>
@@ -33,6 +34,7 @@ namespace ARFunctionLab
         private Mesh handleMesh;
         private MeshCollider planeMeshCollider;
         private BoxCollider handleBoxCollider;
+        private LineRenderer planeOutline;
         private Material curveMaterial;
         private readonly List<LineRenderer> curvePool = new List<LineRenderer>();
         private readonly List<LineRenderer> breakPool = new List<LineRenderer>();
@@ -72,7 +74,7 @@ namespace ARFunctionLab
                 List<Vector3> points = curve.Segments[i];
                 line.positionCount = points.Count;
                 for (int p = 0; p < points.Count; p++) line.SetPosition(p, points[p]);
-                float width = span * 0.005f;
+                float width = span * 0.007f;
                 line.startWidth = width;
                 line.endWidth = width;
                 line.startColor = CurveColor;
@@ -116,6 +118,17 @@ namespace ARFunctionLab
             plane.GetComponent<MeshRenderer>().sharedMaterial = lineMaterial;
             planeMeshCollider = plane.GetComponent<MeshCollider>();
             PlaneCollider = planeMeshCollider;
+
+            GameObject outline = new GameObject("Plane outline");
+            outline.transform.SetParent(root, false);
+            planeOutline = outline.AddComponent<LineRenderer>();
+            planeOutline.sharedMaterial = CurveMaterial();
+            planeOutline.useWorldSpace = false;
+            planeOutline.loop = true;
+            planeOutline.positionCount = 4;
+            planeOutline.numCornerVertices = 2;
+            planeOutline.startColor = PlaneEdgeColor;
+            planeOutline.endColor = PlaneEdgeColor;
 
             handleMesh = NewQuadMesh("Cross section handle", HandleColor);
             GameObject grip = new GameObject("Handle", typeof(MeshFilter), typeof(MeshRenderer), typeof(BoxCollider));
@@ -174,6 +187,9 @@ namespace ARFunctionLab
             }
             planeMesh.vertices = corners;
             planeMesh.RecalculateBounds();
+            planeOutline.SetPositions(corners);
+            planeOutline.startWidth = span * 0.0035f;
+            planeOutline.endWidth = span * 0.0035f;
             // A MeshCollider only re-reads its mesh when the reference is reassigned.
             planeMeshCollider.sharedMesh = null;
             planeMeshCollider.sharedMesh = planeMesh;

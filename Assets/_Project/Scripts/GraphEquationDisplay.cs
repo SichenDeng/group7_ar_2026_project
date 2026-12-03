@@ -37,8 +37,8 @@ namespace ARFunctionLab
 
             string text = CrossSectionEquation.FormatSurface(plotter.CurrentFormula);
             if (plotter.crossSection.enabled)
-                text += "\n" + CrossSectionEquation.Format(
-                    plotter.CurrentFormula, plotter.crossSection.axis, plotter.crossSection.value);
+                text += "\n" + CrossSectionEquation.FormatCutLabel(
+                    plotter.crossSection.axis, plotter.crossSection.value);
             label.text = text;
         }
 
