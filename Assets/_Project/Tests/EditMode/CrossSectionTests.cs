@@ -141,6 +141,49 @@ namespace ARFunctionLab.Tests
         }
 
         [Test]
+        public void TeammateTangentCaseDoesNotConnectAcrossAnyAsymptote()
+        {
+            SurfaceSettings settings = Settings();
+            settings.xMin = -10;
+            settings.xMax = 10;
+            settings.yMin = -10;
+            settings.yMax = 10;
+            settings.maximumAbsoluteHeight = 100;
+
+            CrossSectionCurve curve = Sample("tan(y)", settings, CrossSectionAxis.X, 0, 256);
+
+            Assert.That(curve.Segments.Count, Is.GreaterThan(1));
+            foreach (List<Vector3> segment in curve.Segments)
+            {
+                for (int i = 1; i < segment.Count; i++)
+                {
+                    double from = GraphCoordinates.ToMath(segment[i - 1]).y;
+                    double to = GraphCoordinates.ToMath(segment[i]).y;
+                    Assert.That(CrossesTangentAsymptote(from, to), Is.False,
+                        "A curve segment must not bridge a tan(y) asymptote.");
+                }
+            }
+        }
+
+        [Test]
+        public void TeammateParaboloidCaseIsHeightClippedNotUndefined()
+        {
+            SurfaceSettings settings = Settings();
+            settings.xMin = -10;
+            settings.xMax = 10;
+            settings.yMin = -10;
+            settings.yMax = 10;
+            settings.maximumAbsoluteHeight = 100;
+
+            CrossSectionCurve curve = Sample("x^2+y^2", settings, CrossSectionAxis.Y, 8, 256);
+
+            Assert.That(curve.UndefinedSamples, Is.Zero);
+            Assert.That(curve.ExcludedSamples, Is.GreaterThan(0));
+            Assert.That(CrossSectionStatus.Describe(curve),
+                Is.EqualTo("The cut extends beyond the display height limit; clipped ends are marked in red."));
+        }
+
+        [Test]
         public void IsolatedPointDrawsNoLineButStillReportsTheBreak()
         {
             SurfaceSettings settings = Settings();
@@ -212,6 +255,15 @@ namespace ARFunctionLab.Tests
                 cells = 8,
                 maximumAbsoluteHeight = 100
             };
+        }
+
+        private static bool CrossesTangentAsymptote(double from, double to)
+        {
+            double min = System.Math.Min(from, to);
+            double max = System.Math.Max(from, to);
+            int first = (int)System.Math.Ceiling((min - System.Math.PI * 0.5) / System.Math.PI);
+            double asymptote = System.Math.PI * 0.5 + first * System.Math.PI;
+            return asymptote > min && asymptote < max;
         }
 
         private static CrossSectionCurve Sample(
