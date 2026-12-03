@@ -99,5 +99,66 @@ namespace ARFunctionLab
             return button;
         }
 
+        public static Slider SliderControl(string name, Transform parent, float x, float y, float width, float height, UnityAction<float> action)
+        {
+            RectTransform root = Rect(name, parent, x, y, width, height);
+            Image hitArea = root.gameObject.AddComponent<Image>();
+            hitArea.color = new Color(1, 1, 1, 0);
+
+            Slider slider = root.gameObject.AddComponent<Slider>();
+            slider.direction = UnityEngine.UI.Slider.Direction.LeftToRight;
+            Navigation navigation = new Navigation();
+            navigation.mode = Navigation.Mode.None;
+            slider.navigation = navigation;
+
+            Image track = StretchImage("Track", root, new Vector2(0, 0.40f), new Vector2(1, 0.60f), ActionKey);
+            Round(track);
+            track.raycastTarget = false;
+
+            RectTransform fillArea = StretchRect("Fill Area", root, new Vector2(0, 0.40f), new Vector2(1, 0.60f), 10, 10);
+            Image fill = StretchImage("Fill", fillArea, Vector2.zero, Vector2.one, Accent);
+            Round(fill);
+            fill.raycastTarget = false;
+
+            RectTransform handleArea = StretchRect("Handle Slide Area", root, Vector2.zero, Vector2.one, 14, 14);
+            Image handle = StretchImage("Handle", handleArea, new Vector2(0, 0.5f), new Vector2(0, 0.5f), Color.white);
+            handle.rectTransform.sizeDelta = new Vector2(28, 28);
+            Round(handle);
+            handle.raycastTarget = false;
+
+            slider.fillRect = fill.rectTransform;
+            slider.handleRect = handle.rectTransform;
+            slider.targetGraphic = handle;
+            slider.onValueChanged.AddListener(action);
+            return slider;
+        }
+
+        private static RectTransform StretchRect(
+            string name,
+            Transform parent,
+            Vector2 anchorMin,
+            Vector2 anchorMax,
+            float left,
+            float right)
+        {
+            GameObject item = new GameObject(name, typeof(RectTransform));
+            RectTransform rect = item.GetComponent<RectTransform>();
+            rect.SetParent(parent, false);
+            rect.anchorMin = anchorMin;
+            rect.anchorMax = anchorMax;
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.offsetMin = new Vector2(left, 0);
+            rect.offsetMax = new Vector2(-right, 0);
+            return rect;
+        }
+
+        private static Image StretchImage(string name, Transform parent, Vector2 anchorMin, Vector2 anchorMax, Color color)
+        {
+            RectTransform rect = StretchRect(name, parent, anchorMin, anchorMax, 0, 0);
+            Image image = rect.gameObject.AddComponent<Image>();
+            image.color = color;
+            return image;
+        }
+
     }
 }

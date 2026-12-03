@@ -19,6 +19,8 @@ namespace ARFunctionLab
         private Button cutValueButton;
         private TextMeshProUGUI cutAxisLabel;
         private TextMeshProUGUI cutLabel;
+        private TextMeshProUGUI cutEquationLabel;
+        private Slider cutSlider;
         private bool cutEditing;
         private string cutDraft = "";
         private GameObject menu;
@@ -48,7 +50,7 @@ namespace ARFunctionLab
             Button shrink = UIFactory.Button("Shrink range", rangePanel.transform, 528, 0, 120, 52, "÷ 2", delegate { ChangeRange(false); });
             expand.GetComponent<Image>().color = UIFactory.SelectedTab;
             shrink.GetComponent<Image>().color = UIFactory.SelectedTab;
-            Image cutPanel = UIFactory.Panel("Cross section controls", transform, 28, 370, 648, 52, Color.white);
+            Image cutPanel = UIFactory.Panel("Cross section controls", transform, 28, 370, 648, 94, Color.white);
             UIFactory.Round(cutPanel);
             cutToggle = UIFactory.Button("Toggle cut", cutPanel.transform, 0, 0, 150, 52, "Cut", ToggleCut);
             Button axisButton = UIFactory.Button("Cut axis", cutPanel.transform, 158, 0, 90, 52, "", SwapCutAxis);
@@ -60,11 +62,15 @@ namespace ARFunctionLab
             cutLabel.fontSize = 22;
             Button forward = UIFactory.Button("Cut forward", cutPanel.transform, 552, 0, 96, 52, "", delegate { StepCut(1); });
             MathKeyboard.DrawIcon(forward, "right");
+            cutSlider = UIFactory.SliderControl("Cut slider", cutPanel.transform, 16, 59, 616, 28, SetCutFromSlider);
 
-            RectTransform keyboardRect = UIFactory.Rect("Keyboard", transform, 28, 430, 648, 318);
+            RectTransform keyboardRect = UIFactory.Rect("Keyboard", transform, 28, 472, 648, 318);
             Keyboard = keyboardRect.gameObject.AddComponent<MathKeyboard>();
             Keyboard.Initialize(Editor, Generate);
             Keyboard.Intercept = HandleCutKey;
+            cutEquationLabel = UIFactory.Label(
+                "Cross section equation", transform, 28, 798, 648, 34, "", 18, UIFactory.Muted);
+            cutEquationLabel.alignment = TextAlignmentOptions.Center;
             BuildMenu();
             Editor.ContentChanged += OnDraftChanged;
             // Dragging the plane changes the value without going through this panel.
@@ -148,6 +154,14 @@ namespace ARFunctionLab
             RefreshStatus();
         }
 
+        private void SetCutFromSlider(float value)
+        {
+            menu.SetActive(false);
+            cutEditing = false;
+            if (!plotter.crossSection.enabled) plotter.ToggleCrossSection();
+            plotter.SetCrossSectionValue(value);
+        }
+
         /// <summary>Tapping the value borrows the number keys so any position can be typed.</summary>
         private void BeginOrCommitCutEdit()
         {
@@ -219,6 +233,16 @@ namespace ARFunctionLab
             cutToggle.GetComponent<Image>().color = cut.enabled ? UIFactory.SelectedTab : Color.white;
             cutAxisLabel.text = cut.axis == CrossSectionAxis.X ? "<i>x</i>" : "<i>y</i>";
             cutValueButton.GetComponent<Image>().color = cutEditing ? UIFactory.SelectedTab : Color.white;
+            double sliderMin;
+            double sliderMax;
+            CrossSectionSettings.GetFixedRange(plotter.settings, cut.axis, out sliderMin, out sliderMax);
+            cutSlider.minValue = (float)sliderMin;
+            cutSlider.maxValue = (float)sliderMax;
+            cutSlider.SetValueWithoutNotify((float)cut.value);
+            cutEquationLabel.text = cut.enabled
+                ? CrossSectionEquation.Format(plotter.CurrentFormula, cut.axis, cut.value)
+                : "Turn on Cut to inspect an intersection";
+            cutEquationLabel.color = cut.enabled ? UIFactory.Accent : UIFactory.Muted;
             string prefix = cut.axis == CrossSectionAxis.X ? "x = " : "y = ";
             if (cutEditing)
             {
