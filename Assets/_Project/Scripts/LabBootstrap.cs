@@ -57,6 +57,8 @@ namespace ARFunctionLab
             crossSection.lineMaterial = lineMaterial;
             GraphViewport viewport = graph.AddComponent<GraphViewport>();
             viewport.Initialize(camera, plotter, display, crossSection, content.transform, quest);
+            GraphEquationDisplay equationDisplay = content.AddComponent<GraphEquationDisplay>();
+            equationDisplay.Initialize(plotter, display, camera);
             CrossSectionInteractor dragger = graph.AddComponent<CrossSectionInteractor>();
             dragger.plotter = plotter;
             dragger.display = crossSection;
@@ -95,16 +97,44 @@ namespace ARFunctionLab
             viewport.Sidebar = panel;
             InputUI.Build();
             if (quest) StartCoroutine(GetComponent<QuestRig>().PlaceContent(camera, canvasObject.transform, graph.transform));
-            RectTransform controls = UIFactory.Rect("View controls", canvasObject.transform, 28, 883, 380, 44);
+            RectTransform controls = UIFactory.Rect(
+                "View controls", canvasObject.transform, 28, 883, quest ? 612 : 380, 44);
             viewport.Controls = controls;
             if (!quest) controls.pivot = new Vector2(0.5f, 0);
-            UIFactory.Button("Rotate left", controls, 0, 0, 106, 44, "Rotate −", delegate { viewport.Rotate(-15); });
-            UIFactory.Button("Rotate right", controls, 116, 0, 106, 44, "Rotate +", delegate { viewport.Rotate(15); });
-            UIFactory.Button("Reset view", controls, 232, 0, 148, 44, "Reset view", delegate
+            Button rotateLeft = UIFactory.Button(
+                "Rotate left", controls, 0, 0, 106, 44,
+                quest ? "Rotate\nR-stick ◀" : "Rotate −",
+                delegate { viewport.Rotate(-15); });
+            Button rotateRight = UIFactory.Button(
+                "Rotate right", controls, 116, 0, 106, 44,
+                quest ? "Rotate\nR-stick ▶" : "Rotate +",
+                delegate { viewport.Rotate(15); });
+            Button resetButton = UIFactory.Button(
+                "Reset view", controls, 232, 0, 148, 44,
+                quest ? "Reset\nPress R-stick" : "Reset view",
+                delegate { ResetView(); });
+            if (quest)
             {
+                Button smallerButton = UIFactory.Button(
+                    "Smaller graph", controls, 390, 0, 106, 44,
+                    "Smaller\nB button", delegate { viewport.ScaleBy(1f / QuestGraphControls.ScaleStep); });
+                Button largerButton = UIFactory.Button(
+                    "Larger graph", controls, 506, 0, 106, 44,
+                    "Larger\nA button", delegate { viewport.ScaleBy(QuestGraphControls.ScaleStep); });
+                rotateLeft.GetComponentInChildren<TextMeshProUGUI>().fontSize = 16;
+                rotateRight.GetComponentInChildren<TextMeshProUGUI>().fontSize = 16;
+                resetButton.GetComponentInChildren<TextMeshProUGUI>().fontSize = 16;
+                smallerButton.GetComponentInChildren<TextMeshProUGUI>().fontSize = 16;
+                largerButton.GetComponentInChildren<TextMeshProUGUI>().fontSize = 16;
+                QuestGraphControls shortcuts = graph.AddComponent<QuestGraphControls>();
+                shortcuts.Initialize(viewport, ResetView);
+            }
+
+            void ResetView()
+            {
+                viewport.ResetView();
                 if (quest) StartCoroutine(GetComponent<QuestRig>().PlaceContent(camera, canvasObject.transform, graph.transform));
-                else viewport.ResetView();
-            });
+            }
         }
     }
 }

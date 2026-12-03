@@ -269,6 +269,8 @@ namespace ARFunctionLab
                 status.text = "Points outside the height limit were omitted.";
             else if (result != null && result.UndefinedSamples > 0)
                 status.text = "Undefined points were omitted.";
+            else if (result != null && result.DiscontinuityTriangles > 0)
+                status.text = "Discontinuities were separated instead of connected.";
 
             CrossSectionCurve curve = crossSection != null ? crossSection.LastCurve : null;
             if (curve != null && curve.IsEmpty && (curve.HasGaps || curve.OutsideDomain))
@@ -278,6 +280,11 @@ namespace ARFunctionLab
                 status.text = curve.OutsideDomain
                     ? "No cut here: the plane is outside the plotted domain."
                     : "No cut here: the surface is undefined along this line.";
+            }
+            else if (curve != null && curve.Discontinuities > 0)
+            {
+                status.color = CrossSectionDisplay.BreakColor;
+                status.text = "The cut separates at discontinuities, marked in red.";
             }
             else if (curve != null && curve.HasGaps)
             {

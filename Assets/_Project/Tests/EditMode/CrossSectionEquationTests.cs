@@ -14,6 +14,16 @@ namespace ARFunctionLab.Tests
             Assert.That(equation, Is.EqualTo("x = 2   →   z = (2)^2+y^2"));
         }
 
+        [TestCase("x+y", "z = x+y")]
+        [TestCase("z = x^2+y^2", "z = x^2+y^2")]
+        [TestCase("f(x,y) = sin(x)", "z = sin(x)")]
+        public void SurfaceEquationUsesOnlyTheExpression(string source, string expected)
+        {
+            ParsedFormula formula = Parse(source);
+
+            Assert.That(CrossSectionEquation.FormatSurface(formula), Is.EqualTo(expected));
+        }
+
         [Test]
         public void NegativeFixedYIsGroupedBeforeExponentiation()
         {

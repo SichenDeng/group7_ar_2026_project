@@ -65,10 +65,12 @@ namespace ARFunctionLab
         public int UndefinedSamples;
         /// <summary>Samples that evaluated past the height limit.</summary>
         public int ExcludedSamples;
+        /// <summary>Edges separated because midpoint sampling found a vertical asymptote.</summary>
+        public int Discontinuities;
         /// <summary>True when the plane lies outside the plotted domain, so nothing was sampled.</summary>
         public bool OutsideDomain;
 
-        public bool HasGaps { get { return UndefinedSamples > 0 || ExcludedSamples > 0; } }
+        public bool HasGaps { get { return UndefinedSamples > 0 || ExcludedSamples > 0 || Discontinuities > 0; } }
         public bool IsEmpty { get { return Segments.Count == 0; } }
     }
 
@@ -137,10 +139,20 @@ namespace ARFunctionLab
                 }
 
                 Vector3 point = valid ? GraphCoordinates.ToUnity(x, y, z) : Vector3.zero;
+                bool discontinuity = false;
                 if (hasPrevious)
                 {
                     if (valid && !previousValid) curve.Breaks.Add(point);
                     else if (!valid && previousValid) curve.Breaks.Add(previousPoint);
+                    else if (valid && previousValid
+                        && !DiscontinuityDetector.IsContinuous(
+                            formula, parameters, previousPoint, point, surface.maximumAbsoluteHeight))
+                    {
+                        curve.Breaks.Add(previousPoint);
+                        curve.Breaks.Add(point);
+                        curve.Discontinuities++;
+                        discontinuity = true;
+                    }
                 }
                 hasPrevious = true;
                 previousValid = valid;
@@ -150,6 +162,7 @@ namespace ARFunctionLab
                     current = null;
                     continue;
                 }
+                if (discontinuity) current = null;
                 previousPoint = point;
                 if (current == null)
                 {

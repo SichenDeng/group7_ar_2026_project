@@ -5,6 +5,11 @@ namespace ARFunctionLab
 {
     public static class CrossSectionEquation
     {
+        public static string FormatSurface(ParsedFormula formula)
+        {
+            return formula == null ? "" : "z = " + RightHandSide(formula.Source).Trim();
+        }
+
         public static string Format(ParsedFormula formula, CrossSectionAxis axis, double value)
         {
             if (formula == null) return "";

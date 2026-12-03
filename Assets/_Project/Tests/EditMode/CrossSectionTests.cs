@@ -124,6 +124,23 @@ namespace ARFunctionLab.Tests
         }
 
         [Test]
+        public void TangentCrossSectionBreaksAcrossVerticalAsymptote()
+        {
+            SurfaceSettings settings = Settings();
+            settings.xMin = 1;
+            settings.xMax = 2;
+            settings.yMin = -1;
+            settings.yMax = 1;
+            settings.maximumAbsoluteHeight = 1000;
+
+            CrossSectionCurve curve = Sample("tan(x)", settings, CrossSectionAxis.Y, 0, 8);
+
+            Assert.That(curve.Segments.Count, Is.EqualTo(2));
+            Assert.That(curve.Discontinuities, Is.EqualTo(1));
+            Assert.That(curve.Breaks.Count, Is.EqualTo(2));
+        }
+
+        [Test]
         public void IsolatedPointDrawsNoLineButStillReportsTheBreak()
         {
             SurfaceSettings settings = Settings();

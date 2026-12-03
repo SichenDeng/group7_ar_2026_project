@@ -87,6 +87,8 @@ namespace ARFunctionLab
             message = result.Mesh.vertexCount.ToString("N0") + " vertices  |  " + result.Triangles.ToString("N0") + " triangles  |  " + result.Milliseconds.ToString("F1") + " ms";
             if (result.UndefinedSamples > 0 || result.ExcludedSamples > 0)
                 message += "\nSkipped: " + result.UndefinedSamples + " undefined, " + result.ExcludedSamples + " outside height limit.";
+            if (result.DiscontinuityTriangles > 0)
+                message += "\nSeparated " + result.DiscontinuityTriangles + " triangles across discontinuities.";
             if (SurfaceChanged != null) SurfaceChanged();
             return true;
         }
