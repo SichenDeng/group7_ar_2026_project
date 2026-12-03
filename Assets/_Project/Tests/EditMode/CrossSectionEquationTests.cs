@@ -24,6 +24,13 @@ namespace ARFunctionLab.Tests
             Assert.That(CrossSectionEquation.FormatSurface(formula), Is.EqualTo(expected));
         }
 
+        [TestCase(CrossSectionAxis.X, 2, "Cut: x = 2")]
+        [TestCase(CrossSectionAxis.Y, -1.5, "Cut: y = -1.5")]
+        public void GraphCardUsesACompactCutLabel(CrossSectionAxis axis, double value, string expected)
+        {
+            Assert.That(CrossSectionEquation.FormatCutLabel(axis, value), Is.EqualTo(expected));
+        }
+
         [Test]
         public void NegativeFixedYIsGroupedBeforeExponentiation()
         {

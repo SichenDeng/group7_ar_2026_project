@@ -14,7 +14,7 @@ namespace ARFunctionLab
     public class CrossSectionDisplay : MonoBehaviour
     {
         public Material lineMaterial;
-        public static readonly Color CurveColor = new Color(1f, 0.62f, 0.17f);
+        public static readonly Color CurveColor = new Color(0.52f, 0.10f, 0.025f);
         public static readonly Color BreakColor = new Color(0.93f, 0.26f, 0.26f);
         private static readonly Color PlaneColor = new Color(1f, 0.72f, 0.34f, 0.15f);
         private static readonly Color HandleColor = new Color(1f, 0.62f, 0.17f, 0.95f);

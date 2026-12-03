@@ -19,6 +19,7 @@ namespace ARFunctionLab
         {
             UIFactory.Font = font;
             bool quest = Application.platform == RuntimePlatform.Android;
+            UIFactory.SpatialMode = quest;
             Camera camera;
             if (quest) camera = gameObject.AddComponent<QuestRig>().Build(lineMaterial);
             else
@@ -77,7 +78,8 @@ namespace ARFunctionLab
                 RectTransform rect = canvasObject.GetComponent<RectTransform>();
                 rect.sizeDelta = new Vector2(760, 940);
                 rect.position = new Vector3(-0.55f, 1.35f, 1.5f);
-                rect.localScale = Vector3.one * 0.00105f;
+                // Keep the ray targets comfortably large without presenting a metre-wide screen.
+                rect.localScale = Vector3.one * 0.00088f;
                 canvasObject.AddComponent<TrackedDeviceGraphicRaycaster>();
             }
             else

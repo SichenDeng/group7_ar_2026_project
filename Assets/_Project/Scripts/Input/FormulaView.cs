@@ -42,8 +42,9 @@ namespace ARFunctionLab
             editor = model;
             Image background = gameObject.GetComponent<Image>();
             if (background == null) background = gameObject.AddComponent<Image>();
-            background.color = Color.white;
+            background.color = UIFactory.Card;
             UIFactory.Round(background);
+            UIFactory.SpatialBorder(background);
             gameObject.AddComponent<RectMask2D>();
             content = UIFactory.Rect("Math content", transform, 0, 0, 600, 180);
             content.anchorMin = new Vector2(0, 0.5f);
