@@ -80,7 +80,7 @@ namespace ARFunctionLab
         private void Controller(Transform parent, string hand, XRInteractionManager manager, Material material)
         {
             Pointer(parent, hand + " Ray", "<XRController>{" + hand + "}",
-                "pointerPosition", "pointerRotation", "triggerPressed", "trigger", manager, material);
+                "pointerPosition", "pointerRotation", "triggerPressed", "trigger", false, null, manager, material);
         }
 
         /// <summary>
@@ -91,7 +91,8 @@ namespace ARFunctionLab
         private void HandPointer(Transform parent, string hand, XRInteractionManager manager, Material material)
         {
             Pointer(parent, hand + " Hand Ray", "<MetaAimHand>{" + hand + "}",
-                "devicePosition", "deviceRotation", "indexPressed", "pinchStrengthIndex", manager, material);
+                "devicePosition", "deviceRotation", "indexPressed", "pinchStrengthIndex",
+                true, "<XRController>{" + hand + "}", manager, material);
         }
 
         private void Pointer(
@@ -102,6 +103,8 @@ namespace ARFunctionLab
             string rotation,
             string press,
             string strength,
+            bool isHandPointer,
+            string suppressorDevice,
             XRInteractionManager manager,
             Material material)
         {
@@ -115,23 +118,34 @@ namespace ARFunctionLab
 
             // UI presses and 3D selections are separate inputs in XRI. The trigger was already
             // wired to UI, but the cutting-plane interactable also needs the select input.
+            string performedControl = isHandPointer ? strength : press;
+            string pressInteraction = isHandPointer ? "press(pressPoint=0.65)" : null;
             ray.selectInput = new XRInputButtonReader();
             ray.selectInput.inputSourceMode = XRInputButtonReader.InputSourceMode.InputAction;
-            ray.selectInput.inputActionPerformed = new InputAction(label + " Select", InputActionType.Button, device + "/" + press);
+            ray.selectInput.inputActionPerformed = new InputAction(
+                label + " Select", InputActionType.Button, device + "/" + performedControl, pressInteraction);
             ray.selectInput.inputActionValue = new InputAction(label + " Select Value", InputActionType.Value, device + "/" + strength);
 
             ray.uiPressInput = new XRInputButtonReader();
             ray.uiPressInput.inputSourceMode = XRInputButtonReader.InputSourceMode.InputAction;
-            ray.uiPressInput.inputActionPerformed = new InputAction(label + " UI Press", InputActionType.Button, device + "/" + press);
+            ray.uiPressInput.inputActionPerformed = new InputAction(
+                label + " UI Press", InputActionType.Button, device + "/" + performedControl, pressInteraction);
             ray.uiPressInput.inputActionValue = new InputAction(label + " UI Value", InputActionType.Value, device + "/" + strength);
             LineRenderer line = controller.AddComponent<LineRenderer>();
             line.sharedMaterial = material;
             line.startWidth = 0.003f;
             line.endWidth = 0.001f;
             controller.AddComponent<XRInteractorLineVisual>();
-            // Controllers and hands are both wired up; only the one actually in use should show.
+            // A connected MetaAimHand can remain present after its tracking is lost, so use the
+            // actual tracking flag. Give the matching controller priority during mode hand-off.
             PointerPresence presence = controller.AddComponent<PointerPresence>();
-            presence.probe = new InputAction(label + " Presence", InputActionType.Value, device + "/" + position);
+            presence.isHandPointer = isHandPointer;
+            presence.trackedProbe = new InputAction(label + " Tracked", InputActionType.Button, device + "/isTracked");
+            if (!string.IsNullOrEmpty(suppressorDevice))
+            {
+                presence.suppressorTrackedProbe = new InputAction(
+                    label + " Suppressor Tracked", InputActionType.Button, suppressorDevice + "/isTracked");
+            }
         }
     }
 }

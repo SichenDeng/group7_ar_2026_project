@@ -14,10 +14,10 @@ namespace ARFunctionLab
     public class CrossSectionDisplay : MonoBehaviour
     {
         public Material lineMaterial;
-        public static readonly Color CurveColor = new Color(0.52f, 0.10f, 0.025f);
+        public static readonly Color CurveColor = new Color(0.82f, 0.27f, 0.035f);
         public static readonly Color BreakColor = new Color(0.93f, 0.26f, 0.26f);
-        private static readonly Color PlaneColor = new Color(1f, 0.72f, 0.34f, 0.15f);
-        private static readonly Color HandleColor = new Color(1f, 0.62f, 0.17f, 0.95f);
+        private static readonly Color PlaneColor = new Color(1f, 0.90f, 0.20f, 0.055f);
+        private static readonly Color HandleColor = new Color(1f, 0.74f, 0.12f, 0.95f);
 
         /// <summary>The most recent sample, so the panel can explain an incomplete curve.</summary>
         public CrossSectionCurve LastCurve { get; private set; }
@@ -33,6 +33,8 @@ namespace ARFunctionLab
         private Mesh handleMesh;
         private MeshCollider planeMeshCollider;
         private BoxCollider handleBoxCollider;
+        private Material planeMaterial;
+        private Material handleMaterial;
         private Material curveMaterial;
         private readonly List<LineRenderer> curvePool = new List<LineRenderer>();
         private readonly List<LineRenderer> breakPool = new List<LineRenderer>();
@@ -72,7 +74,7 @@ namespace ARFunctionLab
                 List<Vector3> points = curve.Segments[i];
                 line.positionCount = points.Count;
                 for (int p = 0; p < points.Count; p++) line.SetPosition(p, points[p]);
-                float width = span * 0.005f;
+                float width = span * 0.001f;
                 line.startWidth = width;
                 line.endWidth = width;
                 line.startColor = CurveColor;
@@ -88,7 +90,7 @@ namespace ARFunctionLab
                 line.positionCount = 2;
                 line.SetPosition(0, curve.Breaks[i] + Vector3.down * half);
                 line.SetPosition(1, curve.Breaks[i] + Vector3.up * half);
-                float width = span * 0.008f;
+                float width = span * 0.004f;
                 line.startWidth = width;
                 line.endWidth = width;
                 line.startColor = BreakColor;
@@ -113,7 +115,7 @@ namespace ARFunctionLab
             GameObject plane = new GameObject("Plane", typeof(MeshFilter), typeof(MeshRenderer), typeof(MeshCollider));
             plane.transform.SetParent(root, false);
             plane.GetComponent<MeshFilter>().sharedMesh = planeMesh;
-            plane.GetComponent<MeshRenderer>().sharedMaterial = lineMaterial;
+            plane.GetComponent<MeshRenderer>().sharedMaterial = PlaneMaterial();
             planeMeshCollider = plane.GetComponent<MeshCollider>();
             PlaneCollider = planeMeshCollider;
 
@@ -121,7 +123,7 @@ namespace ARFunctionLab
             GameObject grip = new GameObject("Handle", typeof(MeshFilter), typeof(MeshRenderer), typeof(BoxCollider));
             grip.transform.SetParent(root, false);
             grip.GetComponent<MeshFilter>().sharedMesh = handleMesh;
-            grip.GetComponent<MeshRenderer>().sharedMaterial = CurveMaterial();
+            grip.GetComponent<MeshRenderer>().sharedMaterial = HandleMaterial();
             handleBoxCollider = grip.GetComponent<BoxCollider>();
             HandleCollider = handleBoxCollider;
         }
@@ -218,6 +220,7 @@ namespace ARFunctionLab
                 item.transform.SetParent(root, false);
                 LineRenderer created = item.AddComponent<LineRenderer>();
                 created.sharedMaterial = CurveMaterial();
+                created.sortingOrder = 20;
                 created.useWorldSpace = false;
                 pool.Add(created);
             }
@@ -243,13 +246,40 @@ namespace ARFunctionLab
             curveMaterial.name = "Cross section curve";
             curveMaterial.hideFlags = HideFlags.HideAndDontSave;
             curveMaterial.SetFloat("_ZTest", (float)UnityEngine.Rendering.CompareFunction.Always);
+            // Transparent objects at the same depth can otherwise be drawn in either order on
+            // mobile GPUs. Render the curve after the translucent plane so only the line is bold.
+            curveMaterial.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent + 20;
             return curveMaterial;
+        }
+
+        private Material PlaneMaterial()
+        {
+            if (planeMaterial != null) return planeMaterial;
+            planeMaterial = new Material(lineMaterial);
+            planeMaterial.name = "Cross section plane";
+            planeMaterial.hideFlags = HideFlags.HideAndDontSave;
+            planeMaterial.SetFloat("_ZTest", (float)UnityEngine.Rendering.CompareFunction.LessEqual);
+            planeMaterial.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent - 20;
+            return planeMaterial;
+        }
+
+        private Material HandleMaterial()
+        {
+            if (handleMaterial != null) return handleMaterial;
+            handleMaterial = new Material(lineMaterial);
+            handleMaterial.name = "Cross section handle";
+            handleMaterial.hideFlags = HideFlags.HideAndDontSave;
+            handleMaterial.SetFloat("_ZTest", (float)UnityEngine.Rendering.CompareFunction.Always);
+            handleMaterial.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent + 10;
+            return handleMaterial;
         }
 
         private void OnDestroy()
         {
             if (planeMesh != null) Destroy(planeMesh);
             if (handleMesh != null) Destroy(handleMesh);
+            if (planeMaterial != null) Destroy(planeMaterial);
+            if (handleMaterial != null) Destroy(handleMaterial);
             if (curveMaterial != null) Destroy(curveMaterial);
         }
     }

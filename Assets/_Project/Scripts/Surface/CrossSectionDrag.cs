@@ -24,6 +24,19 @@ namespace ARFunctionLab
         }
 
         /// <summary>
+        /// Moves a hand-held cut by the hand's displacement along the slide axis. Unlike ray
+        /// projection this remains stable after the user's aim drifts away from the grab target.
+        /// </summary>
+        public static double DirectValue(
+            double startValue,
+            Vector3 startLocalPosition,
+            Vector3 currentLocalPosition,
+            CrossSectionAxis axis)
+        {
+            return startValue + Coordinate(currentLocalPosition - startLocalPosition, axis);
+        }
+
+        /// <summary>
         /// Closest point between the pointer ray and the line the plane slides along, returned as a
         /// coordinate on the slide axis. Fails when the ray runs parallel to that axis, where the
         /// closest point is undefined and the plane should simply stay put.
