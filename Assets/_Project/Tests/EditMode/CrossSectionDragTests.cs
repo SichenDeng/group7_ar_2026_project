@@ -78,6 +78,30 @@ namespace ARFunctionLab.Tests
             Assert.That(resolved, Is.False);
         }
 
+        [Test]
+        public void HandMovementMovesCutAlongXWithoutDependingOnAim()
+        {
+            double value = CrossSectionDrag.DirectValue(
+                1.5,
+                new Vector3(-2, 3, 4),
+                new Vector3(-0.75f, 9, -8),
+                CrossSectionAxis.X);
+
+            Assert.That(value, Is.EqualTo(2.75).Within(Tolerance));
+        }
+
+        [Test]
+        public void HandMovementUsesLocalZForMathYCut()
+        {
+            double value = CrossSectionDrag.DirectValue(
+                -1,
+                new Vector3(4, 3, 2),
+                new Vector3(-9, 8, 0.5f),
+                CrossSectionAxis.Y);
+
+            Assert.That(value, Is.EqualTo(-2.5).Within(Tolerance));
+        }
+
         [TestCase(2.03, 2.0)]
         [TestCase(1.9, 2.0)]
         [TestCase(-0.02, 0.0)]

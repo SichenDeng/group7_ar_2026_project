@@ -26,6 +26,10 @@ namespace ARFunctionLab
         private double grabOffset;
         private Vector3 dragAnchor;
         private CrossSectionAxis dragAxis;
+        private IXRSelectInteractor activeXRInteractor;
+        private bool directHandDrag;
+        private Vector3 directHandStart;
+        private double directCutStart;
         private XRSimpleInteractable handleInteractable;
         private XRSimpleInteractable planeInteractable;
 
@@ -35,6 +39,7 @@ namespace ARFunctionLab
             if (!plotter.crossSection.enabled)
             {
                 dragging = false;
+                activeXRInteractor = null;
                 return;
             }
             if (quest) UpdateXR();
@@ -83,12 +88,32 @@ namespace ARFunctionLab
             AttachInteractables();
             Vector3 origin;
             Vector3 direction;
-            if (!TryGetSelectingRay(out origin, out direction))
+            Transform source;
+            IXRSelectInteractor interactor;
+            bool isHand;
+            if (!TryGetSelectingPointer(out origin, out direction, out source, out interactor, out isHand))
             {
                 dragging = false;
+                activeXRInteractor = null;
                 return;
             }
-            if (!dragging) Begin(origin, direction);
+
+            if (dragging && interactor != activeXRInteractor)
+            {
+                dragging = false;
+                activeXRInteractor = null;
+            }
+
+            if (!dragging)
+            {
+                if (isHand) BeginHand(source, interactor);
+                else
+                {
+                    Begin(origin, direction);
+                    if (dragging) activeXRInteractor = interactor;
+                }
+            }
+            else if (directHandDrag) ContinueHand(source);
             else Continue(origin, direction);
         }
 
@@ -104,18 +129,27 @@ namespace ARFunctionLab
                 planeInteractable = display.PlaneCollider.gameObject.AddComponent<XRSimpleInteractable>();
         }
 
-        private bool TryGetSelectingRay(out Vector3 origin, out Vector3 direction)
+        private bool TryGetSelectingPointer(
+            out Vector3 origin,
+            out Vector3 direction,
+            out Transform source,
+            out IXRSelectInteractor interactor,
+            out bool isHand)
         {
             origin = Vector3.zero;
             direction = Vector3.zero;
-            IXRSelectInteractor interactor = FirstSelecting(handleInteractable) ?? FirstSelecting(planeInteractable);
+            source = null;
+            isHand = false;
+            interactor = FirstSelecting(handleInteractable) ?? FirstSelecting(planeInteractable);
             if (interactor == null) return false;
 
             XRRayInteractor rayInteractor = interactor as XRRayInteractor;
-            Transform source = rayInteractor != null && rayInteractor.rayOriginTransform != null
+            source = rayInteractor != null && rayInteractor.rayOriginTransform != null
                 ? rayInteractor.rayOriginTransform
                 : interactor.transform;
             if (source == null) return false;
+            PointerPresence presence = interactor.transform.GetComponent<PointerPresence>();
+            isHand = presence != null && presence.isHandPointer;
             origin = source.position;
             direction = source.forward;
             return true;
@@ -132,6 +166,7 @@ namespace ARFunctionLab
 
         private void Begin(Vector3 worldOrigin, Vector3 worldDirection)
         {
+            directHandDrag = false;
             // The slide line is fixed for the whole gesture, so the plane cannot drift as it moves.
             dragAxis = plotter.crossSection.axis;
             dragAnchor = display.HandleCentre;
@@ -140,6 +175,36 @@ namespace ARFunctionLab
             dragging = true;
             // Holding the offset means the plane does not jump to the pointer on the first frame.
             grabOffset = plotter.crossSection.value - resolved;
+        }
+
+        private void BeginHand(Transform source, IXRSelectInteractor interactor)
+        {
+            if (source == null) return;
+            dragAxis = plotter.crossSection.axis;
+            directHandStart = graphContent.InverseTransformPoint(source.position);
+            directCutStart = plotter.crossSection.value;
+            directHandDrag = true;
+            activeXRInteractor = interactor;
+            dragging = true;
+        }
+
+        private void ContinueHand(Transform source)
+        {
+            if (source == null || dragAxis != plotter.crossSection.axis)
+            {
+                dragging = false;
+                activeXRInteractor = null;
+                return;
+            }
+
+            Vector3 current = graphContent.InverseTransformPoint(source.position);
+            double target = CrossSectionDrag.DirectValue(directCutStart, directHandStart, current, dragAxis);
+            double min;
+            double max;
+            CrossSectionSettings.GetFixedRange(plotter.settings, dragAxis, out min, out max);
+            double step = GraphDisplay.TickStep(max - min);
+            target = CrossSectionDrag.Snap(target, step, SnapThreshold);
+            if (target != plotter.crossSection.value) plotter.SetCrossSectionValue(target);
         }
 
         private void Continue(Vector3 worldOrigin, Vector3 worldDirection)

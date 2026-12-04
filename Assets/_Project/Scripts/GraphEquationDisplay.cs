@@ -12,6 +12,8 @@ namespace ARFunctionLab
         private Camera viewCamera;
         private RectTransform card;
         private TextMeshProUGUI label;
+        private Quaternion fixedWorldRotation;
+        private bool captureWorldRotation = true;
 
         public void Initialize(SurfacePlotter target, GraphDisplay display, Camera camera)
         {
@@ -40,6 +42,31 @@ namespace ARFunctionLab
                 text += "\n" + CrossSectionEquation.FormatCutLabel(
                     plotter.crossSection.axis, plotter.crossSection.value);
             label.text = text;
+        }
+
+        /// <summary>
+        /// The card keeps the orientation established when the graph is placed. Its position and
+        /// scale still belong to the graph, but rotating the graph does not turn the text away.
+        /// This deliberately does not billboard toward the headset, so head movement cannot tilt
+        /// or swivel the UI.
+        /// </summary>
+        private void LateUpdate()
+        {
+            if (card == null) return;
+            if (captureWorldRotation)
+            {
+                fixedWorldRotation = card.rotation;
+                captureWorldRotation = false;
+                return;
+            }
+            card.rotation = fixedWorldRotation;
+        }
+
+        private void OnEnable()
+        {
+            // Quest placement temporarily deactivates the graph. Capture again when it is placed
+            // or reset so the fixed orientation matches the new straight-ahead direction.
+            captureWorldRotation = true;
         }
 
         private void EnsureCard()

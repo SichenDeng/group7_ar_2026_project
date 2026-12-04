@@ -100,7 +100,7 @@ namespace ARFunctionLab
             InputUI.Build();
             if (quest) StartCoroutine(GetComponent<QuestRig>().PlaceContent(camera, canvasObject.transform, graph.transform));
             RectTransform controls = UIFactory.Rect(
-                "View controls", canvasObject.transform, 28, 883, quest ? 612 : 380, 44);
+                "View controls", canvasObject.transform, 28, quest ? 872 : 883, quest ? 612 : 380, quest ? 68 : 44);
             viewport.Controls = controls;
             if (!quest) controls.pivot = new Vector2(0.5f, 0);
             Button rotateLeft = UIFactory.Button(
@@ -128,6 +128,10 @@ namespace ARFunctionLab
                 resetButton.GetComponentInChildren<TextMeshProUGUI>().fontSize = 16;
                 smallerButton.GetComponentInChildren<TextMeshProUGUI>().fontSize = 16;
                 largerButton.GetComponentInChildren<TextMeshProUGUI>().fontSize = 16;
+                TextMeshProUGUI handHint = UIFactory.Label(
+                    "Hand gesture hint", controls, 0, 48, 612, 18,
+                    "Hands: pinch both, then spread or turn to resize / rotate", 14, UIFactory.Muted);
+                handHint.alignment = TextAlignmentOptions.Center;
                 QuestGraphControls shortcuts = graph.AddComponent<QuestGraphControls>();
                 shortcuts.Initialize(viewport, ResetView);
             }
