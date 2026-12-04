@@ -23,6 +23,31 @@ namespace ARFunctionLab.Editor
         private const string Root = "Assets/_Project";
         private const string ScenePath = Root + "/Scenes/SurfaceDemo.unity";
 
+        /// <summary>
+        /// Without every one of these the APK either fails to build or fails to start, so a missing
+        /// one is an error. Meta's hidden lifecycle feature also pulls its native AR library in.
+        /// </summary>
+        private static readonly string[] RequiredFeatures =
+        {
+            "MetaQuestFeature",
+            "ARSessionFeature",
+            "ARCameraFeature",
+            "OculusTouchControllerProfile",
+            "OpenXRCompositionLayersFeature",
+            "OpenXRLifeCycleFeature"
+        };
+
+        /// <summary>
+        /// Hand tracking is enabled when com.unity.xr.hands provides it and skipped otherwise. It is
+        /// deliberately not required: a controller-only build is a working build, so a missing or
+        /// renamed hand feature must never stop the APK from being produced.
+        /// </summary>
+        private static readonly string[] OptionalFeatures =
+        {
+            "HandTracking",
+            "MetaHandTrackingAim"
+        };
+
         public static void ImportFonts()
         {
             if (File.Exists("Assets/TextMesh Pro/Resources/TMP Settings.asset")) return;
@@ -140,16 +165,21 @@ namespace ARFunctionLab.Editor
             openXR.renderMode = OpenXRSettings.RenderMode.SinglePassInstanced;
             OpenXRFeature[] features = openXR.GetFeatures();
             int enabled = 0;
+            int optional = 0;
             for (int i = 0; i < features.Length; i++)
             {
                 string name = features[i].GetType().Name;
-                // Meta's hidden lifecycle feature also includes its native AR library in the APK.
-                bool required = name == "MetaQuestFeature" || name == "ARSessionFeature" || name == "ARCameraFeature" || name == "OculusTouchControllerProfile" || name == "OpenXRCompositionLayersFeature" || name == "OpenXRLifeCycleFeature";
-                features[i].enabled = required;
-                if (required && features[i].enabled) enabled++;
+                bool required = Array.IndexOf(RequiredFeatures, name) >= 0;
+                bool wanted = required || Array.IndexOf(OptionalFeatures, name) >= 0;
+                features[i].enabled = wanted;
+                if (required) enabled++;
+                else if (wanted) optional++;
                 EditorUtility.SetDirty(features[i]);
             }
-            if (enabled != 6) throw new InvalidOperationException("Required Quest OpenXR features are missing or disabled, including the Meta lifecycle dependency.");
+            if (enabled != RequiredFeatures.Length)
+                throw new InvalidOperationException("Required Quest OpenXR features are missing or disabled, including the Meta lifecycle dependency.");
+            if (optional < OptionalFeatures.Length)
+                Debug.LogWarning("Hand tracking OpenXR features were not found, so the build will support controllers only. Check that com.unity.xr.hands is installed.");
             EditorUtility.SetDirty(openXR);
             EditorUtility.SetDirty(android);
             EditorUtility.SetDirty(android.Manager);

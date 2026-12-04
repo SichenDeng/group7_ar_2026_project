@@ -62,6 +62,8 @@ namespace ARFunctionLab
             XRInteractionManager manager = rig.AddComponent<XRInteractionManager>();
             Controller(offset.transform, "LeftHand", manager, rayMaterial);
             Controller(offset.transform, "RightHand", manager, rayMaterial);
+            HandPointer(offset.transform, "LeftHand", manager, rayMaterial);
+            HandPointer(offset.transform, "RightHand", manager, rayMaterial);
             new GameObject("AR Session", typeof(ARSession));
             rig.SetActive(true);
             return camera;
@@ -77,10 +79,35 @@ namespace ARFunctionLab
 
         private void Controller(Transform parent, string hand, XRInteractionManager manager, Material material)
         {
-            GameObject controller = new GameObject(hand + " Ray");
+            Pointer(parent, hand + " Ray", "<XRController>{" + hand + "}",
+                "pointerPosition", "pointerRotation", "triggerPressed", "trigger", manager, material);
+        }
+
+        /// <summary>
+        /// A pinch-aim pointer for tracked hands. MetaAimHand is the aim pose the Meta hand
+        /// tracking aim feature publishes, so the hand drives the same interactors as a controller
+        /// and every interaction built on XRI works unchanged.
+        /// </summary>
+        private void HandPointer(Transform parent, string hand, XRInteractionManager manager, Material material)
+        {
+            Pointer(parent, hand + " Hand Ray", "<MetaAimHand>{" + hand + "}",
+                "devicePosition", "deviceRotation", "indexPressed", "pinchStrengthIndex", manager, material);
+        }
+
+        private void Pointer(
+            Transform parent,
+            string label,
+            string device,
+            string position,
+            string rotation,
+            string press,
+            string strength,
+            XRInteractionManager manager,
+            Material material)
+        {
+            GameObject controller = new GameObject(label);
             controller.transform.SetParent(parent, false);
-            string device = "<XRController>{" + hand + "}";
-            AddTracking(controller, device + "/pointerPosition", device + "/pointerRotation");
+            AddTracking(controller, device + "/" + position, device + "/" + rotation);
             XRRayInteractor ray = controller.AddComponent<XRRayInteractor>();
             ray.interactionManager = manager;
             ray.enableUIInteraction = true;
@@ -90,18 +117,21 @@ namespace ARFunctionLab
             // wired to UI, but the cutting-plane interactable also needs the select input.
             ray.selectInput = new XRInputButtonReader();
             ray.selectInput.inputSourceMode = XRInputButtonReader.InputSourceMode.InputAction;
-            ray.selectInput.inputActionPerformed = new InputAction(hand + " Select", InputActionType.Button, device + "/triggerPressed");
-            ray.selectInput.inputActionValue = new InputAction(hand + " Select Value", InputActionType.Value, device + "/trigger");
+            ray.selectInput.inputActionPerformed = new InputAction(label + " Select", InputActionType.Button, device + "/" + press);
+            ray.selectInput.inputActionValue = new InputAction(label + " Select Value", InputActionType.Value, device + "/" + strength);
 
             ray.uiPressInput = new XRInputButtonReader();
             ray.uiPressInput.inputSourceMode = XRInputButtonReader.InputSourceMode.InputAction;
-            ray.uiPressInput.inputActionPerformed = new InputAction(hand + " UI Press", InputActionType.Button, device + "/triggerPressed");
-            ray.uiPressInput.inputActionValue = new InputAction(hand + " UI Value", InputActionType.Value, device + "/trigger");
+            ray.uiPressInput.inputActionPerformed = new InputAction(label + " UI Press", InputActionType.Button, device + "/" + press);
+            ray.uiPressInput.inputActionValue = new InputAction(label + " UI Value", InputActionType.Value, device + "/" + strength);
             LineRenderer line = controller.AddComponent<LineRenderer>();
             line.sharedMaterial = material;
             line.startWidth = 0.003f;
             line.endWidth = 0.001f;
             controller.AddComponent<XRInteractorLineVisual>();
+            // Controllers and hands are both wired up; only the one actually in use should show.
+            PointerPresence presence = controller.AddComponent<PointerPresence>();
+            presence.probe = new InputAction(label + " Presence", InputActionType.Value, device + "/" + position);
         }
     }
 }
