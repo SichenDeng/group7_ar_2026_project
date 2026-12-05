@@ -130,7 +130,7 @@ namespace ARFunctionLab
                 largerButton.GetComponentInChildren<TextMeshProUGUI>().fontSize = 16;
                 TextMeshProUGUI handHint = UIFactory.Label(
                     "Hand gesture hint", controls, 0, 48, 612, 18,
-                    "Hands: pinch both, then spread or turn to resize / rotate", 14, UIFactory.Muted);
+                    "Hands: pinch both, then move / spread / turn the graph", 14, UIFactory.Muted);
                 handHint.alignment = TextAlignmentOptions.Center;
                 QuestGraphControls shortcuts = graph.AddComponent<QuestGraphControls>();
                 shortcuts.Initialize(viewport, ResetView);

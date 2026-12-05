@@ -117,6 +117,19 @@ namespace ARFunctionLab
             ApplyQuestScale();
         }
 
+        public void TranslateBy(Vector3 worldDelta)
+        {
+            if (!quest || !IsFinite(worldDelta)) return;
+            transform.position += worldDelta;
+        }
+
+        private static bool IsFinite(Vector3 value)
+        {
+            return !float.IsNaN(value.x) && !float.IsInfinity(value.x) &&
+                   !float.IsNaN(value.y) && !float.IsInfinity(value.y) &&
+                   !float.IsNaN(value.z) && !float.IsInfinity(value.z);
+        }
+
         public static float ClampScale(float value)
         {
             return Mathf.Clamp(value, MinimumScale, MaximumScale);
