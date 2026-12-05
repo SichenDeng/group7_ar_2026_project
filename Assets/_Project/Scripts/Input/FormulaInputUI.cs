@@ -1,3 +1,4 @@
+using System;
 using System.Globalization;
 using TMPro;
 using UnityEngine;
@@ -24,8 +25,12 @@ namespace ARFunctionLab
         private bool cutEditing;
         private string cutDraft = "";
         private GameObject menu;
+        private RectTransform parameterRows;
+        private Button addParameterButton;
         private bool built;
         private bool draftChanged;
+        private bool parameterReplotPending;
+        private float nextParameterReplot;
 
         public void Build()
         {
@@ -91,7 +96,7 @@ namespace ARFunctionLab
 
         private void BuildMenu()
         {
-            Image panel = UIFactory.Panel("More menu", transform, 22, 72, 660, 228, UIFactory.MenuBackground);
+            Image panel = UIFactory.Panel("More menu", transform, 22, 72, 660, 382, UIFactory.MenuBackground);
             UIFactory.Round(panel);
             menu = panel.gameObject;
             string[] actions = { "Undo", "Clear", "Select term", "Next slot" };
@@ -117,7 +122,131 @@ namespace ARFunctionLab
                 int cells = levels[i];
                 UIFactory.Button("Resolution " + cells, menu.transform, 294 + i * 118, 142, 108, 46, cells.ToString(), delegate { SetResolution(cells); menu.SetActive(false); });
             }
+            UIFactory.Label("Parameter heading", menu.transform, 16, 202, 260, 32, "Formula parameters", 19, UIFactory.Muted);
+            addParameterButton = UIFactory.Button(
+                "Add parameter", menu.transform, 488, 198, 156, 38, "+ parameter", AddParameter);
+            addParameterButton.GetComponentInChildren<TextMeshProUGUI>().fontSize = 18;
+            RefreshParameterRows();
             menu.SetActive(false);
+        }
+
+        private void RefreshParameterRows()
+        {
+            if (parameterRows != null)
+            {
+                parameterRows.gameObject.SetActive(false);
+                Destroy(parameterRows.gameObject);
+            }
+            parameterRows = UIFactory.Rect("Parameter rows", menu.transform, 12, 242, 636, 132);
+            if (plotter.settings.parameters.Count == 0)
+            {
+                TextMeshProUGUI empty = UIFactory.Label(
+                    "No parameters", parameterRows, 8, 4, 620, 42,
+                    "Add a letter, then use it in a formula such as a*x^2 + y^2.", 17, UIFactory.Muted);
+                empty.alignment = TextAlignmentOptions.Center;
+            }
+
+            for (int i = 0; i < plotter.settings.parameters.Count; i++)
+            {
+                int index = i;
+                FormulaParameter parameter = plotter.settings.parameters[index];
+                if (parameter == null) continue;
+                float y = i * 43;
+                Button name = UIFactory.Button(
+                    "Parameter name " + i, parameterRows, 0, y, 72, 38,
+                    parameter.name, delegate { CycleParameter(index); });
+                name.GetComponent<Image>().color = UIFactory.SelectedTab;
+                name.GetComponentInChildren<TextMeshProUGUI>().fontSize = 22;
+
+                TextMeshProUGUI value = UIFactory.Label(
+                    "Parameter value " + i, parameterRows, 490, y, 92, 38,
+                    ParameterText(parameter), 18, UIFactory.Ink);
+                value.alignment = TextAlignmentOptions.Center;
+
+                Slider slider = UIFactory.SliderControl(
+                    "Parameter slider " + i, parameterRows, 84, y, 398, 38,
+                    delegate(float changed) { SetParameterValue(index, changed, value); });
+                slider.minValue = (float)SurfaceSettings.ParameterSliderMinimum;
+                slider.maxValue = (float)SurfaceSettings.ParameterSliderMaximum;
+                slider.SetValueWithoutNotify((float)SurfaceSettings.ParameterSliderValue(parameter.value));
+
+                Button remove = UIFactory.Button(
+                    "Remove parameter " + i, parameterRows, 590, y, 46, 38,
+                    "×", delegate { RemoveParameter(index); });
+                remove.GetComponentInChildren<TextMeshProUGUI>().fontSize = 22;
+            }
+            addParameterButton.interactable = plotter.settings.parameters.Count < SurfaceSettings.MaximumParameters;
+        }
+
+        private void AddParameter()
+        {
+            FormulaParameter parameter;
+            if (!plotter.settings.TryAddParameter(out parameter))
+            {
+                ShowError("Up to three formula parameters are supported.");
+                return;
+            }
+            RefreshParameterRows();
+        }
+
+        private void CycleParameter(int index)
+        {
+            if (index < 0 || index >= plotter.settings.parameters.Count) return;
+            FormulaParameter parameter = plotter.settings.parameters[index];
+            if (parameter == null) return;
+            if (FormulaUses(parameter.name))
+            {
+                ShowError(parameter.name + " is used by the current graph. Enter a different formula before renaming it.");
+                return;
+            }
+            if (plotter.settings.TryCycleParameterName(index)) RefreshParameterRows();
+        }
+
+        private void RemoveParameter(int index)
+        {
+            if (index < 0 || index >= plotter.settings.parameters.Count) return;
+            FormulaParameter parameter = plotter.settings.parameters[index];
+            if (parameter != null && FormulaUses(parameter.name))
+            {
+                ShowError(parameter.name + " is used by the current graph. Enter a different formula before removing it.");
+                return;
+            }
+            plotter.settings.parameters.RemoveAt(index);
+            RefreshParameterRows();
+        }
+
+        private void SetParameterValue(int index, float rawValue, TextMeshProUGUI valueLabel)
+        {
+            if (index < 0 || index >= plotter.settings.parameters.Count) return;
+            FormulaParameter parameter = plotter.settings.parameters[index];
+            if (parameter == null) return;
+            double value = SurfaceSettings.ParameterSliderValue(rawValue);
+            if (Math.Abs(parameter.value - value) < 1e-9) return;
+            parameter.value = value;
+            if (valueLabel != null) valueLabel.text = ParameterText(parameter);
+            if (!FormulaUses(parameter.name)) return;
+            parameterReplotPending = true;
+        }
+
+        private void Update()
+        {
+            if (!parameterReplotPending || Time.unscaledTime < nextParameterReplot) return;
+            parameterReplotPending = false;
+            nextParameterReplot = Time.unscaledTime + 0.05f;
+            string message;
+            if (!plotter.Replot(out message)) ShowError(message);
+            else RefreshPlotState();
+        }
+
+        private bool FormulaUses(string parameterName)
+        {
+            return plotter.CurrentFormula != null &&
+                   Array.IndexOf(plotter.CurrentFormula.ParameterNames, parameterName) >= 0;
+        }
+
+        private static string ParameterText(FormulaParameter parameter)
+        {
+            return parameter.name + " = " + Number(parameter.value);
         }
 
         private void ToggleMenu()
@@ -333,6 +462,7 @@ namespace ARFunctionLab
             }
             string message;
             if (!plotter.TryPlot(source, out message)) { ShowError(message); return; }
+            parameterReplotPending = false;
             draftChanged = false;
             RefreshPlotState();
         }

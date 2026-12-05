@@ -13,6 +13,10 @@ namespace ARFunctionLab
     [Serializable]
     public class SurfaceSettings
     {
+        public const int MaximumParameters = 3;
+        public const double ParameterSliderMinimum = -10;
+        public const double ParameterSliderMaximum = 10;
+
         public double xMin = -10;
         public double xMax = 10;
         public double yMin = -10;
@@ -20,6 +24,60 @@ namespace ARFunctionLab
         public int cells = 128;
         public double maximumAbsoluteHeight = 100;
         public List<FormulaParameter> parameters = new List<FormulaParameter>();
+
+        public bool TryAddParameter(out FormulaParameter parameter)
+        {
+            parameter = null;
+            if (parameters == null) parameters = new List<FormulaParameter>();
+            if (parameters.Count >= MaximumParameters) return false;
+            string name = NextAvailableParameterName(parameters, "");
+            if (name == "") return false;
+            parameter = new FormulaParameter { name = name, value = 1 };
+            parameters.Add(parameter);
+            return true;
+        }
+
+        public bool TryCycleParameterName(int index)
+        {
+            if (parameters == null || index < 0 || index >= parameters.Count || parameters[index] == null)
+                return false;
+            string next = NextAvailableParameterName(parameters, parameters[index].name);
+            if (next == "") return false;
+            parameters[index].name = next;
+            return true;
+        }
+
+        public static string NextAvailableParameterName(IList<FormulaParameter> existing, string after)
+        {
+            int start = !string.IsNullOrEmpty(after) ? after[0] - 'a' + 1 : 0;
+            for (int offset = 0; offset < 23; offset++)
+            {
+                char candidate = (char)('a' + (start + offset) % 23);
+                string name = candidate.ToString();
+                if (!FormulaParser.IsParameterName(name)) continue;
+                bool used = false;
+                if (existing != null)
+                {
+                    for (int i = 0; i < existing.Count; i++)
+                    {
+                        FormulaParameter item = existing[i];
+                        if (item != null && item.name == name && item.name != after)
+                        {
+                            used = true;
+                            break;
+                        }
+                    }
+                }
+                if (!used) return name;
+            }
+            return "";
+        }
+
+        public static double ParameterSliderValue(double value)
+        {
+            value = Math.Max(ParameterSliderMinimum, Math.Min(ParameterSliderMaximum, value));
+            return Math.Round(value * 10, MidpointRounding.AwayFromZero) / 10;
+        }
 
         public SurfaceSettings Copy()
         {

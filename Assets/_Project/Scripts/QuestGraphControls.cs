@@ -27,6 +27,7 @@ namespace ARFunctionLab
         private InputAction rightHandPinch;
         private bool handGestureActive;
         private Vector3 previousHandSeparation;
+        private Vector3 previousHandMidpoint;
 
         public void Initialize(GraphViewport target, Action reset)
         {
@@ -118,6 +119,14 @@ namespace ARFunctionLab
             return Mathf.Clamp(factor, 0.94f, 1.06f);
         }
 
+        public static Vector3 HandTranslationDelta(Vector3 previousMidpoint, Vector3 currentMidpoint)
+        {
+            Vector3 delta = currentMidpoint - previousMidpoint;
+            if (delta.sqrMagnitude < 0.000001f) return Vector3.zero;
+            // Reject a single-frame tracking jump without making ordinary hand movement lag.
+            return Vector3.ClampMagnitude(delta, 0.08f);
+        }
+
         private void UpdateHandGesture()
         {
             bool useGesture = ShouldUseHandGesture(
@@ -132,20 +141,27 @@ namespace ARFunctionLab
                 return;
             }
 
-            Vector3 separation = rightHandPosition.ReadValue<Vector3>() - leftHandPosition.ReadValue<Vector3>();
+            Vector3 left = leftHandPosition.ReadValue<Vector3>();
+            Vector3 right = rightHandPosition.ReadValue<Vector3>();
+            Vector3 separation = right - left;
+            Vector3 midpoint = (left + right) * 0.5f;
             if (!handGestureActive)
             {
                 handGestureActive = true;
                 PointerPresence.HandPointersSuppressed = true;
                 previousHandSeparation = separation;
+                previousHandMidpoint = midpoint;
                 return;
             }
 
             float rotation = HandRotationDelta(previousHandSeparation, separation);
             float scale = HandScaleFactor(previousHandSeparation, separation);
+            Vector3 translation = HandTranslationDelta(previousHandMidpoint, midpoint);
+            if (translation != Vector3.zero) viewport.TranslateBy(translation);
             if (rotation != 0) viewport.Rotate(rotation);
             if (scale != 1) viewport.ScaleBy(scale);
             previousHandSeparation = separation;
+            previousHandMidpoint = midpoint;
         }
 
         private void StopHandGesture()

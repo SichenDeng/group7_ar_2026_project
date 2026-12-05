@@ -88,5 +88,25 @@ namespace ARFunctionLab.Tests
 
             Assert.That(delta, Is.EqualTo(10f).Within(1e-4f));
         }
+
+        [Test]
+        public void MovingBothHandsTogetherTranslatesGraph()
+        {
+            Vector3 delta = QuestGraphControls.HandTranslationDelta(
+                new Vector3(0, 1, 2),
+                new Vector3(0.03f, 1.02f, 1.99f));
+
+            Assert.That(delta.x, Is.EqualTo(0.03f).Within(1e-5f));
+            Assert.That(delta.y, Is.EqualTo(0.02f).Within(1e-5f));
+            Assert.That(delta.z, Is.EqualTo(-0.01f).Within(1e-5f));
+        }
+
+        [Test]
+        public void TrackingJumpIsLimited()
+        {
+            Vector3 delta = QuestGraphControls.HandTranslationDelta(Vector3.zero, Vector3.one);
+
+            Assert.That(delta.magnitude, Is.EqualTo(0.08f).Within(1e-5f));
+        }
     }
 }

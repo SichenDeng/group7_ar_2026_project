@@ -92,5 +92,46 @@ namespace ARFunctionLab.Tests
             Assert.That(valid, Is.False);
             Assert.That(message, Does.Contain("unique"));
         }
+
+        [Test]
+        public void ParameterSlotsChooseUnusedLetters()
+        {
+            SurfaceSettings settings = new SurfaceSettings();
+
+            Assert.That(settings.TryAddParameter(out FormulaParameter first), Is.True);
+            Assert.That(settings.TryAddParameter(out FormulaParameter second), Is.True);
+            Assert.That(first.name, Is.EqualTo("a"));
+            Assert.That(second.name, Is.EqualTo("b"));
+        }
+
+        [Test]
+        public void ParameterSlotsStopAtUiLimit()
+        {
+            SurfaceSettings settings = new SurfaceSettings();
+            for (int i = 0; i < SurfaceSettings.MaximumParameters; i++)
+                Assert.That(settings.TryAddParameter(out _), Is.True);
+
+            Assert.That(settings.TryAddParameter(out _), Is.False);
+        }
+
+        [Test]
+        public void CyclingParameterSkipsNamesAlreadyInUse()
+        {
+            SurfaceSettings settings = new SurfaceSettings();
+            settings.parameters.Add(new FormulaParameter { name = "a", value = 1 });
+            settings.parameters.Add(new FormulaParameter { name = "b", value = 1 });
+
+            Assert.That(settings.TryCycleParameterName(0), Is.True);
+            Assert.That(settings.parameters[0].name, Is.EqualTo("c"));
+        }
+
+        [TestCase(-20, -10)]
+        [TestCase(12, 10)]
+        [TestCase(1.26, 1.3)]
+        [TestCase(-1.25, -1.3)]
+        public void ParameterSliderClampsAndRounds(double value, double expected)
+        {
+            Assert.That(SurfaceSettings.ParameterSliderValue(value), Is.EqualTo(expected).Within(1e-12));
+        }
     }
 }
