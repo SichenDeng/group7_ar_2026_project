@@ -11,6 +11,8 @@ namespace ARFunctionLab
 
             if (curve.IsEmpty)
             {
+                if (curve.ValidSamples > 0)
+                    return "No continuous cut is visible at this resolution.";
                 if (curve.UndefinedSamples > 0)
                     return "No cut here: the surface is undefined along this line.";
                 if (curve.ExcludedSamples > 0)

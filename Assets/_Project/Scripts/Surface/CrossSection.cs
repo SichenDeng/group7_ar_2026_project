@@ -65,6 +65,8 @@ namespace ARFunctionLab
         public int UndefinedSamples;
         /// <summary>Samples that evaluated past the height limit.</summary>
         public int ExcludedSamples;
+        /// <summary>Samples that produced drawable points, including isolated points.</summary>
+        public int ValidSamples;
         /// <summary>Edges separated because midpoint sampling found a vertical asymptote.</summary>
         public int Discontinuities;
         /// <summary>True when the plane lies outside the plotted domain, so nothing was sampled.</summary>
@@ -78,6 +80,27 @@ namespace ARFunctionLab
     {
         public const int MinimumSamples = 2;
         public const int MaximumSamples = 2048;
+
+        /// <summary>
+        /// Uses the requested resolution normally, but retries at the maximum resolution when the
+        /// coarse pass is empty but contains undefined or height-clipped samples. This catches a
+        /// very narrow valid interval whether the coarse grid hits one point or misses it entirely.
+        /// </summary>
+        public static CrossSectionCurve SampleAdaptive(
+            ParsedFormula formula,
+            SurfaceSettings surface,
+            IDictionary<string, double> parameters,
+            CrossSectionAxis axis,
+            double value,
+            int samples)
+        {
+            CrossSectionCurve curve = Sample(formula, surface, parameters, axis, value, samples);
+            int requested = Mathf.Clamp(samples, MinimumSamples, MaximumSamples);
+            bool mayContainNarrowInterval = curve.UndefinedSamples > 0 || curve.ExcludedSamples > 0;
+            if (!curve.OutsideDomain && curve.IsEmpty && mayContainNarrowInterval && requested < MaximumSamples)
+                return Sample(formula, surface, parameters, axis, value, MaximumSamples);
+            return curve;
+        }
 
         /// <summary>
         /// Samples z along the cutting plane. Undefined samples and samples beyond the height limit
@@ -137,6 +160,8 @@ namespace ARFunctionLab
                     curve.ExcludedSamples++;
                     valid = false;
                 }
+
+                if (valid) curve.ValidSamples++;
 
                 Vector3 point = valid ? GraphCoordinates.ToUnity(x, y, z) : Vector3.zero;
                 bool discontinuity = false;
