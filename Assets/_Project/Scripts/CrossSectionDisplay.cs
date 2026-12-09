@@ -53,7 +53,7 @@ namespace ARFunctionLab
                 return;
             }
 
-            CrossSectionCurve curve = CrossSectionSampler.Sample(
+            CrossSectionCurve curve = CrossSectionSampler.SampleAdaptive(
                 formula, surface, parameters, cross.axis, cross.value, cross.samples);
             LastCurve = curve;
 

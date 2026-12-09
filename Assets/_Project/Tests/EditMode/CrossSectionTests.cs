@@ -184,6 +184,153 @@ namespace ARFunctionLab.Tests
         }
 
         [Test]
+        public void NarrowSphereEdgeCutIsFoundByAdaptiveSampling()
+        {
+            SurfaceSettings settings = Settings();
+            settings.xMin = -10;
+            settings.xMax = 10;
+            settings.yMin = -10;
+            settings.yMax = 10;
+
+            FormulaParser parser = new FormulaParser();
+            bool parsed = parser.TryParse(
+                "sqrt(4-x^2-y^2)", null, out ParsedFormula formula, out FormulaError error);
+            Assert.That(parsed, Is.True, error == null ? "Formula did not parse." : error.Message);
+
+            CrossSectionCurve curve = CrossSectionSampler.SampleAdaptive(
+                formula,
+                settings,
+                new Dictionary<string, double>(),
+                CrossSectionAxis.X,
+                1.999,
+                256);
+
+            Assert.That(curve.Segments, Is.Not.Empty,
+                "The narrow semicircle near x = 2 must not be discarded as a lone coarse sample.");
+            Assert.That(curve.ValidSamples, Is.GreaterThan(1));
+            Assert.That(CrossSectionStatus.Describe(curve), Does.Not.StartWith("No cut here"));
+            foreach (List<Vector3> segment in curve.Segments)
+            {
+                foreach (Vector3 point in segment)
+                {
+                    Vector3 math = GraphCoordinates.ToMath(point);
+                    Assert.That(math.x, Is.EqualTo(1.999f).Within(MeshTolerance));
+                    Assert.That(math.z * math.z + math.x * math.x + math.y * math.y,
+                        Is.EqualTo(4f).Within(2e-4f));
+                }
+            }
+        }
+
+        [Test]
+        public void NarrowCutBetweenCoarseSamplesIsStillFound()
+        {
+            SurfaceSettings settings = Settings();
+            settings.xMin = -10;
+            settings.xMax = 10;
+            settings.yMin = -10;
+            settings.yMax = 10;
+
+            CrossSectionCurve curve = SampleAdaptive(
+                "sqrt(4-x^2-(y-0.039)^2)", settings, CrossSectionAxis.X, 1.9999, 256);
+
+            Assert.That(curve.Segments, Is.Not.Empty,
+                "The valid y interval lies between the 256-sample grid points but is still real.");
+            Assert.That(curve.ValidSamples, Is.GreaterThan(1));
+        }
+
+        [Test]
+        public void NarrowEdgeCutWorksForYAxisPlaneToo()
+        {
+            SurfaceSettings settings = Settings();
+            settings.xMin = -10;
+            settings.xMax = 10;
+            settings.yMin = -10;
+            settings.yMax = 10;
+
+            CrossSectionCurve curve = SampleAdaptive(
+                "sqrt(4-x^2-y^2)", settings, CrossSectionAxis.Y, 1.999, 256);
+
+            Assert.That(curve.Segments, Is.Not.Empty);
+            foreach (Vector3 point in curve.Segments[0])
+                Assert.That(GraphCoordinates.ToMath(point).y, Is.EqualTo(1.999f).Within(MeshTolerance));
+        }
+
+        [Test]
+        public void TangentPlaneReportsPointContactRatherThanUndefinedLine()
+        {
+            SurfaceSettings settings = Settings();
+            settings.xMin = -10;
+            settings.xMax = 10;
+            settings.yMin = -10;
+            settings.yMax = 10;
+
+            CrossSectionCurve curve = SampleAdaptive(
+                "sqrt(4-x^2-y^2)", settings, CrossSectionAxis.X, 2, 256);
+
+            Assert.That(curve.Segments, Is.Empty, "A single tangent point is not a curve segment.");
+            Assert.That(curve.ValidSamples, Is.EqualTo(1));
+            Assert.That(CrossSectionStatus.Describe(curve),
+                Is.EqualTo("No continuous cut is visible at this resolution."));
+        }
+
+        [Test]
+        public void NarrowHeightLimitedCutBetweenCoarseSamplesIsFoundAdaptively()
+        {
+            SurfaceSettings settings = Settings();
+            settings.yMin = -10;
+            settings.yMax = 10;
+            settings.maximumAbsoluteHeight = 0.1;
+
+            CrossSectionCurve curve = SampleAdaptive(
+                "1000*(y-0.039)^2", settings, CrossSectionAxis.X, 0, 256);
+
+            Assert.That(curve.Segments, Is.Not.Empty);
+            Assert.That(curve.ValidSamples, Is.GreaterThan(1));
+            Assert.That(curve.UndefinedSamples, Is.Zero);
+            Assert.That(curve.ExcludedSamples, Is.GreaterThan(0));
+        }
+
+        [Test]
+        public void FullyUndefinedCutRemainsEmptyAfterAdaptiveRetry()
+        {
+            SurfaceSettings settings = Settings();
+            settings.xMin = -10;
+            settings.xMax = 10;
+            settings.yMin = -10;
+            settings.yMax = 10;
+
+            CrossSectionCurve curve = SampleAdaptive(
+                "sqrt(4-x^2-y^2)", settings, CrossSectionAxis.X, 3, 256);
+
+            Assert.That(curve.Segments, Is.Empty);
+            Assert.That(curve.ValidSamples, Is.Zero);
+            Assert.That(CrossSectionStatus.Describe(curve),
+                Is.EqualTo("No cut here: the surface is undefined along this line."));
+        }
+
+        [Test]
+        public void ReciprocalCutDoesNotBridgeNearBoundaryAsymptote()
+        {
+            SurfaceSettings settings = Settings();
+            settings.yMin = -2;
+            settings.yMax = 2;
+            settings.maximumAbsoluteHeight = 1000;
+
+            CrossSectionCurve curve = Sample("1/(y-1.99)", settings, CrossSectionAxis.X, 0, 256);
+
+            foreach (List<Vector3> segment in curve.Segments)
+            {
+                for (int i = 1; i < segment.Count; i++)
+                {
+                    double from = GraphCoordinates.ToMath(segment[i - 1]).y;
+                    double to = GraphCoordinates.ToMath(segment[i]).y;
+                    Assert.That(from < 1.99 && to > 1.99 || from > 1.99 && to < 1.99, Is.False,
+                        "No segment may bridge the reciprocal asymptote.");
+                }
+            }
+        }
+
+        [Test]
         public void IsolatedPointDrawsNoLineButStillReportsTheBreak()
         {
             SurfaceSettings settings = Settings();
@@ -274,6 +421,17 @@ namespace ARFunctionLab.Tests
             Assert.That(parsed, Is.True, error == null ? "Formula did not parse." : error.Message);
 
             return CrossSectionSampler.Sample(
+                formula, settings, new Dictionary<string, double>(), axis, value, samples);
+        }
+
+        private static CrossSectionCurve SampleAdaptive(
+            string source, SurfaceSettings settings, CrossSectionAxis axis, double value, int samples)
+        {
+            FormulaParser parser = new FormulaParser();
+            bool parsed = parser.TryParse(source, null, out ParsedFormula formula, out FormulaError error);
+            Assert.That(parsed, Is.True, error == null ? "Formula did not parse." : error.Message);
+
+            return CrossSectionSampler.SampleAdaptive(
                 formula, settings, new Dictionary<string, double>(), axis, value, samples);
         }
     }
