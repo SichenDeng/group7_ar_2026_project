@@ -136,8 +136,8 @@ namespace ARFunctionLab
 
         private string DisplaySymbol(string text)
         {
-            if (text == "*") return "×";
-            if (text == "-") return "−";
+            if (text == "*") return "Ã—";
+            if (text == "-") return "âˆ’";
             return text;
         }
 
@@ -305,6 +305,22 @@ namespace ARFunctionLab
         {
             Vector2 point;
             if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(content, eventData.position, eventData.pressEventCamera, out point)) return;
+            MoveCaret(point);
+        }
+
+        internal bool TryTouch(Vector3 worldPoint, bool move)
+        {
+            if (content == null || rows.Count == 0 || !gameObject.activeInHierarchy) return false;
+            RectTransform area = (RectTransform)transform;
+            if (Mathf.Abs(Vector3.Dot(worldPoint - area.position, area.forward)) > 0.015f ||
+                !area.rect.Contains((Vector2)area.InverseTransformPoint(worldPoint))) return false;
+            if (move) MoveCaret(content.InverseTransformPoint(worldPoint));
+            return true;
+        }
+
+        private void MoveCaret(Vector2 point)
+        {
+            if (rows.Count == 0) return;
             RowHit best = null;
             for (int i = 0; i < rows.Count; i++)
             {

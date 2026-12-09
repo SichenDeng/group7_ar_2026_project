@@ -20,8 +20,9 @@ namespace ARFunctionLab
             UIFactory.Font = font;
             bool quest = Application.platform == RuntimePlatform.Android;
             UIFactory.SpatialMode = quest;
+            ClassroomStage classroom = ClassroomStage.Load(lineMaterial);
             Camera camera;
-            if (quest) camera = gameObject.AddComponent<QuestRig>().Build(lineMaterial);
+            if (quest) camera = gameObject.AddComponent<QuestRig>().Build(lineMaterial, classroom);
             else
             {
                 GameObject cameraObject = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener));
@@ -33,6 +34,16 @@ namespace ARFunctionLab
                 camera.backgroundColor = new Color(0.075f, 0.1f, 0.15f);
                 camera.fieldOfView = 40;
                 camera.rect = new Rect(0.47f, 0, 0.53f, 1);
+                if (classroom != null)
+                {
+                    camera.transform.position = new Vector3(classroom.PlayerStart.x, classroom.PlayerStart.y,
+                        classroom.Interior.min.z + 0.55f);
+                    camera.transform.rotation = Quaternion.Euler(3f, 0f, 0f);
+                    camera.fieldOfView = 55f;
+                    camera.nearClipPlane = 0.05f;
+                    cameraObject.AddComponent<ClassroomCameraBoundary>().Initialize(camera,
+                        classroom.Interior, classroom.PlayerStart, null);
+                }
             }
             GameObject lightObject = new GameObject("Key Light", typeof(Light));
             lightObject.transform.rotation = Quaternion.Euler(35, -35, 0);
@@ -41,10 +52,8 @@ namespace ARFunctionLab
             light.intensity = 1.6f;
             RenderSettings.ambientLight = new Color(0.5f, 0.55f, 0.65f);
             GameObject graph = new GameObject("GraphRoot");
-            if (quest)
-            {
-                graph.transform.position = new Vector3(0.55f, 1.25f, 1.8f);
-            }
+            if (classroom != null) graph.transform.position = classroom.SurfacePosition;
+            else if (quest) graph.transform.position = new Vector3(0.55f, 1.25f, 1.8f);
             GameObject content = new GameObject("GraphContent");
             content.transform.SetParent(graph.transform, false);
             GameObject surface = new GameObject("Surface");
@@ -57,7 +66,7 @@ namespace ARFunctionLab
             CrossSectionDisplay crossSection = content.AddComponent<CrossSectionDisplay>();
             crossSection.lineMaterial = lineMaterial;
             GraphViewport viewport = graph.AddComponent<GraphViewport>();
-            viewport.Initialize(camera, plotter, display, crossSection, content.transform, quest);
+            viewport.Initialize(camera, plotter, display, crossSection, content.transform, quest, classroom != null);
             GraphEquationDisplay equationDisplay = content.AddComponent<GraphEquationDisplay>();
             equationDisplay.Initialize(plotter, display, camera);
             CrossSectionInteractor dragger = graph.AddComponent<CrossSectionInteractor>();
@@ -98,7 +107,7 @@ namespace ARFunctionLab
             InputUI.graphRoot = graph.transform;
             viewport.Sidebar = panel;
             InputUI.Build();
-            if (quest) StartCoroutine(GetComponent<QuestRig>().PlaceContent(camera, canvasObject.transform, graph.transform));
+            if (quest) StartCoroutine(GetComponent<QuestRig>().PlaceContent(camera, canvasObject.transform, graph.transform, classroom));
             RectTransform controls = UIFactory.Rect(
                 "View controls", canvasObject.transform, 28, quest ? 872 : 883, quest ? 612 : 380, quest ? 68 : 44);
             viewport.Controls = controls;
@@ -139,7 +148,8 @@ namespace ARFunctionLab
             void ResetView()
             {
                 viewport.ResetView();
-                if (quest) StartCoroutine(GetComponent<QuestRig>().PlaceContent(camera, canvasObject.transform, graph.transform));
+                if (!quest && classroom != null) graph.transform.position = classroom.SurfacePosition;
+                if (quest) StartCoroutine(GetComponent<QuestRig>().PlaceContent(camera, canvasObject.transform, graph.transform, classroom));
             }
         }
     }

@@ -14,13 +14,14 @@ namespace ARFunctionLab
         private CrossSectionDisplay crossSection;
         private Transform content;
         private bool quest;
+        private bool fixedRoomView;
         private float questBaseScale = 1f;
         private float scaleMultiplier = 1f;
         private int screenWidth, screenHeight;
         public RectTransform Sidebar;
         public RectTransform Controls;
 
-        public void Initialize(Camera camera, SurfacePlotter target, GraphDisplay grid, CrossSectionDisplay cut, Transform graphContent, bool isQuest)
+        public void Initialize(Camera camera, SurfacePlotter target, GraphDisplay grid, CrossSectionDisplay cut, Transform graphContent, bool isQuest, bool isClassroom = false)
         {
             view = camera;
             plotter = target;
@@ -28,6 +29,7 @@ namespace ARFunctionLab
             crossSection = cut;
             content = graphContent;
             quest = isQuest;
+            fixedRoomView = isClassroom;
             plotter.SurfaceChanged += Refresh;
             plotter.CrossSectionChanged += RefreshCrossSection;
         }
@@ -52,7 +54,7 @@ namespace ARFunctionLab
             display.Build(plotter.settings, plotter.LastResult.Mesh.bounds);
             RefreshCrossSection();
             content.localPosition = -display.LocalBounds.center;
-            if (quest)
+            if (quest || fixedRoomView)
             {
                 Vector3 size = display.LocalBounds.size;
                 questBaseScale = 0.9f / Mathf.Max(size.x, size.y, size.z);
@@ -96,7 +98,7 @@ namespace ARFunctionLab
 
         public void Fit()
         {
-            if (quest || plotter.LastResult == null) return;
+            if (quest || fixedRoomView || plotter.LastResult == null) return;
             Vector3 center = content.TransformPoint(display.LocalBounds.center);
             float distance = FitDistance(display.LocalBounds, content.localToWorldMatrix, view.transform.rotation, center, view.fieldOfView, view.aspect);
             view.transform.position = center - view.transform.forward * distance;
@@ -144,7 +146,7 @@ namespace ARFunctionLab
         {
             transform.rotation = Quaternion.identity;
             scaleMultiplier = 1f;
-            if (quest) ApplyQuestScale();
+            if (quest || fixedRoomView) ApplyQuestScale();
             Fit();
         }
 

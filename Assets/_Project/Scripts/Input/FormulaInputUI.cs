@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -28,6 +29,9 @@ namespace ARFunctionLab
         private RectTransform parameterRows;
         private Button addParameterButton;
         private bool built;
+        private FormulaView formulaView;
+        private WhiteboardInk whiteboardInk;
+        private TextMeshProUGUI inkModeLabel;
         private bool draftChanged;
         private bool parameterReplotPending;
         private float nextParameterReplot;
@@ -44,14 +48,19 @@ namespace ARFunctionLab
             {
                 Image rail = UIFactory.Panel("Spatial accent", transform, 0, 18, 5, 808, UIFactory.Accent);
                 UIFactory.Round(rail);
-                UIFactory.Label("Spatial mode", transform, 486, 26, 120, 22, "SPATIAL", 14, UIFactory.Accent)
-                    .alignment = TextAlignmentOptions.Center;
+                whiteboardInk = FindFirstObjectByType<WhiteboardInk>();
+                if (whiteboardInk != null)
+                {
+                    inkModeLabel = UIFactory.Label("Pen mode", transform, 354, 26, 112, 22, "", 16, UIFactory.Accent);
+                    inkModeLabel.alignment = TextAlignmentOptions.Center;
+                }
             }
-            UIFactory.Label("App name", transform, 28, 24, 550, 32, "AR Function Lab", 22, UIFactory.Muted);
+            UIFactory.Label("App name", transform, 28, 24, 310, 32, "AR Function Lab", 22, UIFactory.Muted);
             UIFactory.Button("More", transform, 624, 18, 52, 44, "···", ToggleMenu);
             UIFactory.Label("Prefix", transform, 28, 88, 55, 148, "z =", 32, UIFactory.Ink);
             RectTransform formulaRect = UIFactory.Rect("Formula", transform, 87, 86, 589, 150);
-            formulaRect.gameObject.AddComponent<FormulaView>().Initialize(Editor);
+            formulaView = formulaRect.gameObject.AddComponent<FormulaView>();
+            formulaView.Initialize(Editor);
             status = UIFactory.Label("Status", transform, 28, 252, 648, 48, "", 18, UIFactory.Muted);
             status.textWrappingMode = TextWrappingModes.Normal;
             status.alignment = TextAlignmentOptions.TopLeft;
@@ -87,6 +96,8 @@ namespace ARFunctionLab
                 "Cross section equation", transform, 28, 798, 648, 34, "", 18, UIFactory.Muted);
             cutEquationLabel.alignment = TextAlignmentOptions.Center;
             BuildMenu();
+            var handwriting = new HandwritingPanel(this);
+            UIFactory.Button("Open handwriting", transform, 474, 18, 142, 44, "Handwrite", handwriting.Toggle);
             Editor.ContentChanged += OnDraftChanged;
             // Dragging the plane changes the value without going through this panel.
             plotter.CrossSectionChanged += OnCrossSectionChanged;
@@ -230,6 +241,8 @@ namespace ARFunctionLab
 
         private void Update()
         {
+            if (inkModeLabel != null && whiteboardInk != null && inkModeLabel.text != whiteboardInk.CurrentMode)
+                inkModeLabel.text = whiteboardInk.CurrentMode;
             if (!parameterReplotPending || Time.unscaledTime < nextParameterReplot) return;
             parameterReplotPending = false;
             nextParameterReplot = Time.unscaledTime + 0.05f;
@@ -450,7 +463,36 @@ namespace ARFunctionLab
             RefreshStatus();
         }
 
-        public void Generate()
+        public void Generate() => TryGenerate();
+
+        internal string StatusMessage => status.text;
+
+        internal bool TryTouchFormula(Vector3 tip, bool move)
+        {
+            return formulaView != null && formulaView.TryTouch(tip, move);
+        }
+
+        public bool TryPreviewInk(IReadOnlyList<List<Vector2>> strokes, out string message)
+        {
+            return TryPreviewInk(strokes, new HandwrittenFormula(), out message);
+        }
+
+        internal bool TryPreviewInk(IReadOnlyList<List<Vector2>> strokes, HandwrittenFormula recognizer, out string message)
+        {
+            if (!recognizer.TryRecognize(strokes, out string source, out message)) return false;
+            if (!plotter.settings.TryGetParameters(out var parameters, out message)) return false;
+            if (!new FormulaParser().TryParse(source, parameters.Keys, out _, out FormulaError error))
+            {
+                message = "Read " + source + ". " + error.Message;
+                return false;
+            }
+
+            int equals = source.IndexOf('=');
+            Editor.ReplaceText(source.Substring(equals + 1));
+            return true;
+        }
+
+        internal bool TryGenerate()
         {
             string source;
             int empty;
@@ -458,13 +500,14 @@ namespace ARFunctionLab
             {
                 Editor.SetCursor(empty, 0);
                 ShowError("Complete the highlighted slot.");
-                return;
+                return false;
             }
             string message;
-            if (!plotter.TryPlot(source, out message)) { ShowError(message); return; }
+            if (!plotter.TryPlot(source, out message)) { ShowError(message); return false; }
             parameterReplotPending = false;
             draftChanged = false;
             RefreshPlotState();
+            return true;
         }
 
         private void ShowError(string message)

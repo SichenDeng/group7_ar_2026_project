@@ -14,8 +14,15 @@ namespace ARFunctionLab
 {
     public class QuestRig : MonoBehaviour
     {
-        public IEnumerator PlaceContent(Camera camera, Transform panel, Transform graph)
+        internal IEnumerator PlaceContent(Camera camera, Transform panel, Transform graph, ClassroomStage classroom)
         {
+            if (classroom != null)
+            {
+                panel.SetPositionAndRotation(classroom.FormulaPosition, Quaternion.identity);
+                graph.SetPositionAndRotation(classroom.SurfacePosition, Quaternion.identity);
+                yield break;
+            }
+
             panel.gameObject.SetActive(false);
             graph.gameObject.SetActive(false);
             bool tracked = false;
@@ -36,7 +43,7 @@ namespace ARFunctionLab
             graph.gameObject.SetActive(true);
         }
 
-        public Camera Build(Material rayMaterial)
+        internal Camera Build(Material rayMaterial, ClassroomStage classroom)
         {
             GameObject rig = new GameObject("XR Origin");
             rig.SetActive(false);
@@ -64,6 +71,14 @@ namespace ARFunctionLab
             Controller(offset.transform, "RightHand", manager, rayMaterial);
             HandPointer(offset.transform, "LeftHand", manager, rayMaterial);
             HandPointer(offset.transform, "RightHand", manager, rayMaterial);
+            if (classroom != null)
+            {
+                Vector3 start = classroom.PlayerStart;
+                rig.transform.position = new Vector3(start.x, classroom.Interior.min.y, start.z);
+                cameraObject.transform.localPosition = Vector3.up * (start.y - classroom.Interior.min.y);
+                rig.AddComponent<ClassroomCameraBoundary>().Initialize(camera,
+                    classroom.Interior, start, rig.transform);
+            }
             new GameObject("AR Session", typeof(ARSession));
             rig.SetActive(true);
             return camera;

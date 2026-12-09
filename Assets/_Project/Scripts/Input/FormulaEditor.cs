@@ -88,6 +88,18 @@ namespace ARFunctionLab
             return true;
         }
 
+        public void ReplaceText(string text)
+        {
+            Save();
+            Document = new FormulaDocument();
+            MathRow root = Document.Root;
+            RowId = root.Id;
+            foreach (char symbol in text)
+                root.Nodes.Add(Document.CreateNode(MathNodeKind.Symbol, symbol.ToString(), 0));
+            Index = root.Nodes.Count;
+            Changed();
+        }
+
         public void InsertText(string text)
         {
             if (string.IsNullOrEmpty(text)) return;
