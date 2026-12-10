@@ -2,7 +2,9 @@
   "name": "ARFunctionLab.EditModeTests",
   "rootNamespace": "ARFunctionLab.Tests",
   "references": [
-    "ARFunctionLab"
+    "ARFunctionLab",
+    "UnityEngine.UI",
+    "Unity.XR.Interaction.Toolkit"
   ],
   "includePlatforms": [
     "Editor"

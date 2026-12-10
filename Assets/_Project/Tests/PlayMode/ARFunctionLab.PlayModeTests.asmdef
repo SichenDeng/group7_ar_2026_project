@@ -1,0 +1,9 @@
+{
+  "name": "ARFunctionLab.PlayModeTests",
+  "rootNamespace": "ARFunctionLab.Tests",
+  "references": [
+    "ARFunctionLab",
+    "UnityEngine.UI"
+  ],
+  "optionalUnityReferences": ["TestAssemblies"]
+}

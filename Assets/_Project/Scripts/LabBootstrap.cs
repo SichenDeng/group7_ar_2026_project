@@ -85,7 +85,7 @@ namespace ARFunctionLab
             {
                 canvas.renderMode = RenderMode.WorldSpace;
                 RectTransform rect = canvasObject.GetComponent<RectTransform>();
-                rect.sizeDelta = new Vector2(760, 940);
+                rect.sizeDelta = new Vector2(760, 1010);
                 rect.position = new Vector3(-0.55f, 1.35f, 1.5f);
                 // Keep the ray targets comfortably large without presenting a metre-wide screen.
                 rect.localScale = Vector3.one * 0.00088f;
@@ -141,6 +141,9 @@ namespace ARFunctionLab
                     "Hand gesture hint", controls, 0, 48, 612, 18,
                     "Hands: pinch both, then move / spread / turn the graph", 14, UIFactory.Muted);
                 handHint.alignment = TextAlignmentOptions.Center;
+                SpatialPanelDragHandle.Create((RectTransform)canvasObject.transform, canvasObject.transform,
+                    classroom?.Interior, 276, 948);
+                viewport.CreateDragBar(classroom?.Interior);
                 QuestGraphControls shortcuts = graph.AddComponent<QuestGraphControls>();
                 shortcuts.Initialize(viewport, ResetView);
             }

@@ -189,14 +189,45 @@ namespace ARFunctionLab.Editor
         [MenuItem("AR Function Lab/Build Quest APK")]
         public static void BuildQuest()
         {
+            BuildQuest(false);
+        }
+
+        [MenuItem("AR Function Lab/Build Quest Test APK")]
+        public static void BuildQuestTest()
+        {
+            BuildQuest(true);
+        }
+
+        private static void BuildQuest(bool separateTestApp)
+        {
             if (!BuildPipeline.IsBuildTargetSupported(BuildTargetGroup.Android, BuildTarget.Android))
                 throw new InvalidOperationException("Install Android Build Support, Android SDK and NDK Tools, and OpenJDK for Unity 6000.6.6f1 in Unity Hub.");
             ConfigurePlayer();
             ConfigureXR();
             AssetDatabase.SaveAssets();
             Directory.CreateDirectory("Builds/Quest");
-            BuildReport report = BuildPipeline.BuildPlayer(new[] { ScenePath }, "Builds/Quest/ARFunctionLab.apk", BuildTarget.Android, BuildOptions.None);
-            if (report.summary.result != BuildResult.Succeeded) throw new InvalidOperationException("Quest APK build failed.");
+            string product = PlayerSettings.productName;
+            string identifier = PlayerSettings.GetApplicationIdentifier(NamedBuildTarget.Android);
+            string apk = separateTestApp ? "Builds/Quest/ARFunctionLabTest.apk" : "Builds/Quest/ARFunctionLab.apk";
+            try
+            {
+                if (separateTestApp)
+                {
+                    PlayerSettings.productName = "AR Function Lab Test";
+                    PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, identifier + ".classroomtest");
+                }
+                BuildReport report = BuildPipeline.BuildPlayer(new[] { ScenePath }, apk, BuildTarget.Android, BuildOptions.None);
+                if (report.summary.result != BuildResult.Succeeded) throw new InvalidOperationException("Quest APK build failed.");
+            }
+            finally
+            {
+                if (separateTestApp)
+                {
+                    PlayerSettings.productName = product;
+                    PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, identifier);
+                    AssetDatabase.SaveAssets();
+                }
+            }
         }
     }
 }

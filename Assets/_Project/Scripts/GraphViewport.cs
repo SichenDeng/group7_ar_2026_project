@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.XR.Interaction.Toolkit.UI;
 
 namespace ARFunctionLab
 {
@@ -20,6 +21,20 @@ namespace ARFunctionLab
         private int screenWidth, screenHeight;
         public RectTransform Sidebar;
         public RectTransform Controls;
+        private RectTransform dragBar;
+
+        internal void CreateDragBar(Bounds? interior)
+        {
+            var canvasObject = new GameObject("Graph drag bar", typeof(RectTransform), typeof(Canvas),
+                typeof(TrackedDeviceGraphicRaycaster));
+            Canvas canvas = canvasObject.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.WorldSpace;
+            canvas.worldCamera = view;
+            dragBar = (RectTransform)canvasObject.transform;
+            dragBar.sizeDelta = new Vector2(208, 48);
+            dragBar.localScale = Vector3.one * .0012f;
+            SpatialPanelDragHandle.Create(dragBar, transform, interior, 0, 0);
+        }
 
         public void Initialize(Camera camera, SurfacePlotter target, GraphDisplay grid, CrossSectionDisplay cut, Transform graphContent, bool isQuest, bool isClassroom = false)
         {
@@ -65,6 +80,14 @@ namespace ARFunctionLab
 
         private void LateUpdate()
         {
+            if (dragBar != null && plotter.LastResult != null)
+            {
+                Vector3 forward = Vector3.ProjectOnPlane(transform.position - view.transform.position, Vector3.up);
+                if (forward.sqrMagnitude > .001f)
+                    dragBar.rotation = Quaternion.LookRotation(forward, Vector3.up);
+                float drop = display.LocalBounds.extents.y * transform.lossyScale.y + .08f;
+                dragBar.position = transform.position - Vector3.up * drop - dragBar.forward * .05f;
+            }
             if (quest || Sidebar == null || (screenWidth == Screen.width && screenHeight == Screen.height)) return;
             screenWidth = Screen.width;
             screenHeight = Screen.height;
@@ -152,6 +175,7 @@ namespace ARFunctionLab
 
         private void OnDestroy()
         {
+            if (dragBar != null) Destroy(dragBar.gameObject);
             if (plotter == null) return;
             plotter.SurfaceChanged -= Refresh;
             plotter.CrossSectionChanged -= RefreshCrossSection;

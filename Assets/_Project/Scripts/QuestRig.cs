@@ -71,6 +71,7 @@ namespace ARFunctionLab
             Controller(offset.transform, "RightHand", manager, rayMaterial);
             HandPointer(offset.transform, "LeftHand", manager, rayMaterial);
             HandPointer(offset.transform, "RightHand", manager, rayMaterial);
+            offset.AddComponent<TrackedHandVisuals>();
             if (classroom != null)
             {
                 Vector3 start = classroom.PlayerStart;

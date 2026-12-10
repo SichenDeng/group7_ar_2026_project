@@ -129,6 +129,11 @@ namespace ARFunctionLab
 
         private void UpdateHandGesture()
         {
+            if (SpatialPanelDragHandle.IsDragging)
+            {
+                StopHandGesture();
+                return;
+            }
             bool useGesture = ShouldUseHandGesture(
                 handGestureActive,
                 leftHandTracked.ReadValue<float>() > 0.5f,
