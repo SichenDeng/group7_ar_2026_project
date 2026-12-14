@@ -19,6 +19,7 @@ namespace ARFunctionLab
         [SerializeField, Range(0.05f, 1f)] private float writableWidth = 0.5f;
 
         private readonly List<List<Vector2>> strokes = new List<List<Vector2>>();
+        private readonly HandwrittenFormula recognizer = new HandwrittenFormula();
         private readonly List<LineRenderer> lines = new List<LineRenderer>();
         private List<Vector2> active;
         private Vector3 bottomLeft;
@@ -233,10 +234,18 @@ namespace ARFunctionLab
         {
             if (boardPlot == null) return;
             active = null;
-            boardPlot.interactable = formulaInput.TryPreviewInk(strokes, out string message);
-            previewRevision = boardPlot.interactable ? Revision : -1;
-            boardStatus.text = boardPlot.interactable ? "Review the full equation." : message;
-            if (!boardPlot.interactable) formulaInput.ShowError(message);
+            boardPlot.interactable = false;
+            previewRevision = -1;
+            int revision = Revision;
+            boardStatus.text = "Recognizing...";
+            formulaInput.RecognizeInk(strokes, recognizer, () => this != null && revision == Revision, (previewed, message) =>
+            {
+                if (this == null) return;
+                previewRevision = previewed ? revision : -1;
+                boardPlot.interactable = previewed;
+                boardStatus.text = previewed ? (message == "" ? "Review the full equation." : message) : message;
+                if (!previewed) formulaInput.ShowError(message);
+            });
         }
 
         private void PlotEquation()

@@ -35,6 +35,9 @@ namespace ARFunctionLab
         private bool draftChanged;
         private bool parameterReplotPending;
         private float nextParameterReplot;
+        private IMathInkRecognizer cloudRecognizer;
+        private bool cloudLoaded;
+        private int recognitionRequest;
 
         public void Build()
         {
@@ -489,16 +492,80 @@ namespace ARFunctionLab
         internal bool TryPreviewInk(IReadOnlyList<List<Vector2>> strokes, HandwrittenFormula recognizer, out string message)
         {
             if (!recognizer.TryRecognize(strokes, out string source, out message)) return false;
+            return TryPreviewSource(source, source, out message);
+        }
+
+        private bool TryPreviewSource(string source, string shown, out string message)
+        {
             if (!plotter.settings.TryGetParameters(out var parameters, out message)) return false;
             if (!new FormulaParser().TryParse(source, parameters.Keys, out _, out FormulaError error))
             {
-                message = "Read " + source + ". " + error.Message;
+                message = "Read " + shown + ". " + error.Message;
                 return false;
             }
 
             int equals = source.IndexOf('=');
             Editor.ReplaceText(source.Substring(equals + 1));
             return true;
+        }
+
+        /// <summary>Online math recognition. Null keeps recognition offline; it defaults to MyScript when keys are bundled.</summary>
+        public IMathInkRecognizer CloudRecognizer
+        {
+            get
+            {
+                if (!cloudLoaded)
+                {
+                    cloudLoaded = true;
+                    cloudRecognizer = MyScriptMathRecognizer.LoadFromResources();
+                }
+                return cloudRecognizer;
+            }
+            set
+            {
+                cloudLoaded = true;
+                cloudRecognizer = value;
+            }
+        }
+
+        /// <summary>
+        /// Recognizes ink into the editable preview. Uses the online recognizer when available and the
+        /// offline templates when it is unreachable. <paramref name="isCurrent"/> lets the caller reject a
+        /// reply that arrives after the ink has changed. The callback receives (previewed, message).
+        /// </summary>
+        public void RecognizeInk(IReadOnlyList<List<Vector2>> strokes, HandwrittenFormula local,
+            Func<bool> isCurrent, Action<bool, string> done)
+        {
+            var copy = new List<List<Vector2>>(strokes.Count);
+            foreach (List<Vector2> stroke in strokes) copy.Add(new List<Vector2>(stroke));
+            int request = ++recognitionRequest;
+            IMathInkRecognizer cloud = CloudRecognizer;
+            if (cloud == null || copy.Count == 0)
+            {
+                bool previewed = TryPreviewInk(copy, local, out string message);
+                done(previewed, previewed ? "" : message);
+                return;
+            }
+
+            cloud.Recognize(copy, (ok, text) =>
+            {
+                if (this == null || request != recognitionRequest) return;
+                if (isCurrent != null && !isCurrent())
+                {
+                    done(false, "The ink changed. Select Recognize again.");
+                    return;
+                }
+                string message;
+                if (ok)
+                {
+                    bool previewed = LatexFormula.TryConvert(text, out string source, out message) &&
+                        TryPreviewSource(source, text, out message);
+                    done(previewed, previewed ? "" : message);
+                    return;
+                }
+                bool offline = TryPreviewInk(copy, local, out message);
+                done(offline, offline ? text + " Used the offline recognizer." : text + " Offline: " + message);
+            });
         }
 
         internal bool TryGenerate()

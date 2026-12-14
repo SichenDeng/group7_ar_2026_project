@@ -12,6 +12,7 @@ namespace ARFunctionLab
         private readonly TextMeshProUGUI feedback;
         private readonly Button plot;
         private readonly HandwrittenFormula recognizer = new HandwrittenFormula();
+        private int inkRevision;
 
         public HandwritingPanel(FormulaInputUI input)
         {
@@ -47,6 +48,7 @@ namespace ARFunctionLab
 
         private void OnInkChanged()
         {
+            inkRevision++;
             plot.interactable = false;
             feedback.text = "Select Recognize to preview the equation.";
         }
@@ -54,8 +56,17 @@ namespace ARFunctionLab
         private void Recognize()
         {
             pad.EndStroke();
-            plot.interactable = input.TryPreviewInk(pad.Strokes, recognizer, out string message);
-            feedback.text = plot.interactable ? "Review the equation above. Select Plot, or Edit to use the keyboard." : message;
+            plot.interactable = false;
+            int revision = inkRevision;
+            feedback.text = "Recognizing...";
+            input.RecognizeInk(pad.Strokes, recognizer, () => revision == inkRevision, (previewed, message) =>
+            {
+                if (plot == null) return;
+                plot.interactable = previewed;
+                feedback.text = previewed
+                    ? "Review the equation above. Select Plot, or Edit to use the keyboard." + (message == "" ? "" : " " + message)
+                    : message;
+            });
         }
 
         private void Plot()

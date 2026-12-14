@@ -1,4 +1,5 @@
 ﻿using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
@@ -62,20 +63,12 @@ namespace ARFunctionLab.Tests
             Assert.That(app.InputUI, Is.Not.Null);
             ParsedFormula original = plotter.CurrentFormula;
             Assert.That(original, Is.Not.Null);
+            app.InputUI.CloudRecognizer = null;
 
             FindButton("Open handwriting").onClick.Invoke();
             var pad = Object.FindFirstObjectByType<HandwritingPad>();
             Assert.That(pad, Is.Not.Null);
-            WriteStroke(pad, 0, 0, 40, 40, 40, 0, 0, 40, 0); // z
-            WriteStroke(pad, 60, 0, 22, 40, 22); // upper equals line
-            WriteStroke(pad, 120, 0, 40, 40, 0); // first x stroke
-            WriteStroke(pad, 60, 0, 2, 40, 2); // lower equals line, added later
-            WriteStroke(pad, 120, 0, 0, 40, 40); // second x stroke
-            WriteStroke(pad, 167, 0, 47, 7, 52, 16, 52, 21, 46, 16, 41, 0, 26, 21, 26);
-            WriteStroke(pad, 210, 0, 20, 40, 20);
-            WriteStroke(pad, 270, 0, 40, 10, 20, 20, 10);
-            WriteStroke(pad, 270, 40, 40, 20, 10, 10, -10);
-            WriteStroke(pad, 316, 0, 50, 7, 55, 17, 55, 22, 49, 17, 44, 0, 28, 22, 28);
+            WriteXSquaredMinusYSquared(pad);
 
             FindButton("Recognize ink").onClick.Invoke();
             Assert.That(app.InputUI.Editor.Document.TryExport(out string source, out _), Is.True);
@@ -88,6 +81,95 @@ namespace ARFunctionLab.Tests
             Assert.That(plotter.CurrentFormula, Is.Not.SameAs(original));
             Assert.That(plotter.CurrentFormula.TryEvaluate(2, 3, null, out double z, out _), Is.True);
             Assert.That(z, Is.EqualTo(-5));
+        }
+
+        [Test]
+        public void OnlineRecognitionPreviewsConvertedLatex()
+        {
+            var plotter = Object.FindFirstObjectByType<SurfacePlotter>();
+            var app = Object.FindFirstObjectByType<LabBootstrap>();
+            ParsedFormula original = plotter.CurrentFormula;
+            var cloud = new FakeCloud(true, "z=\\frac{x}{2}+\\sqrt{y}");
+            app.InputUI.CloudRecognizer = cloud;
+
+            FindButton("Open handwriting").onClick.Invoke();
+            var pad = Object.FindFirstObjectByType<HandwritingPad>();
+            WriteStroke(pad, 0, 0, 0, 40, 40);
+            FindButton("Recognize ink").onClick.Invoke();
+
+            Assert.That(cloud.Calls, Is.EqualTo(1));
+            Assert.That(cloud.StrokeCount, Is.EqualTo(1));
+            Assert.That(plotter.CurrentFormula, Is.SameAs(original));
+            Button plot = FindButton("Plot recognized equation");
+            Assert.That(plot.interactable, Is.True);
+            plot.onClick.Invoke();
+            Assert.That(plotter.CurrentFormula.TryEvaluate(4, 9, null, out double z, out _), Is.True);
+            Assert.That(z, Is.EqualTo(5).Within(1e-12));
+        }
+
+        [Test]
+        public void OfflineRecognizerTakesOverWhenOnlineFails()
+        {
+            var app = Object.FindFirstObjectByType<LabBootstrap>();
+            app.InputUI.CloudRecognizer = new FakeCloud(false, "No network connection for online recognition.");
+
+            FindButton("Open handwriting").onClick.Invoke();
+            var pad = Object.FindFirstObjectByType<HandwritingPad>();
+            WriteXSquaredMinusYSquared(pad);
+            FindButton("Recognize ink").onClick.Invoke();
+
+            Assert.That(app.InputUI.Editor.Document.TryExport(out string source, out _), Is.True);
+            Assert.That(source, Is.EqualTo("x^2-y^2"));
+            Assert.That(FindButton("Plot recognized equation").interactable, Is.True);
+        }
+
+        [Test]
+        public void OnlineReadingThatCannotPlotKeepsPlotDisabled()
+        {
+            var app = Object.FindFirstObjectByType<LabBootstrap>();
+            app.InputUI.CloudRecognizer = new FakeCloud(true, "\\int x");
+
+            FindButton("Open handwriting").onClick.Invoke();
+            var pad = Object.FindFirstObjectByType<HandwritingPad>();
+            WriteStroke(pad, 0, 0, 0, 40, 40);
+            FindButton("Recognize ink").onClick.Invoke();
+
+            Assert.That(FindButton("Plot recognized equation").interactable, Is.False);
+        }
+
+        private sealed class FakeCloud : IMathInkRecognizer
+        {
+            private readonly bool ok;
+            private readonly string text;
+            public int Calls;
+            public int StrokeCount;
+
+            public FakeCloud(bool ok, string text)
+            {
+                this.ok = ok;
+                this.text = text;
+            }
+
+            public void Recognize(IReadOnlyList<List<Vector2>> strokes, System.Action<bool, string> done)
+            {
+                Calls++;
+                StrokeCount = strokes.Count;
+                done(ok, text);
+            }
+        }
+
+        private static void WriteXSquaredMinusYSquared(HandwritingPad pad)
+        {
+            WriteStroke(pad, 0, 0, 40, 40, 40, 0, 0, 40, 0); // z
+            WriteStroke(pad, 60, 0, 22, 40, 22); // upper equals line
+            WriteStroke(pad, 120, 0, 40, 40, 0); // first x stroke
+            WriteStroke(pad, 60, 0, 2, 40, 2); // lower equals line, added later
+            WriteStroke(pad, 120, 0, 0, 40, 40); // second x stroke
+            WriteStroke(pad, 167, 0, 47, 7, 52, 16, 52, 21, 46, 16, 41, 0, 26, 21, 26);
+            WriteStroke(pad, 210, 0, 20, 40, 20);
+            WriteStroke(pad, 270, 0, 40, 10, 20, 20, 10);
+            WriteStroke(pad, 270, 40, 40, 20, 10, 10, -10);
+            WriteStroke(pad, 316, 0, 50, 7, 55, 17, 55, 22, 49, 17, 44, 0, 28, 22, 28);
         }
 
         private static void WriteStroke(HandwritingPad pad, float offset, params float[] points)

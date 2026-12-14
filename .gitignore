@@ -18,3 +18,7 @@
 /*.pidb
 /*.booproj
 /*.unityproj
+
+# MyScript Cloud keys stay local; see Docs/MyScriptHandwriting.md
+/Assets/_Project/Resources/MyScriptKeys.json
+/Assets/_Project/Resources/MyScriptKeys.json.meta
