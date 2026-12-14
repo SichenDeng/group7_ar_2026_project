@@ -67,13 +67,14 @@ namespace ARFunctionLab
             cameraObject.AddComponent<ARCameraManager>();
             origin.Camera = camera;
             XRInteractionManager manager = rig.AddComponent<XRInteractionManager>();
-            Controller(offset.transform, "LeftHand", manager, rayMaterial);
-            Controller(offset.transform, "RightHand", manager, rayMaterial);
+            XRRayInteractor leftController = Controller(offset.transform, "LeftHand", manager, rayMaterial);
+            XRRayInteractor rightController = Controller(offset.transform, "RightHand", manager, rayMaterial);
             HandPointer(offset.transform, "LeftHand", manager, rayMaterial);
             HandPointer(offset.transform, "RightHand", manager, rayMaterial);
             offset.AddComponent<TrackedHandVisuals>();
             if (classroom != null)
             {
+                classroom.Ink.BindControllers(leftController, rightController);
                 Vector3 start = classroom.PlayerStart;
                 rig.transform.position = new Vector3(start.x, classroom.Interior.min.y, start.z);
                 cameraObject.transform.localPosition = Vector3.up * (start.y - classroom.Interior.min.y);
@@ -93,9 +94,9 @@ namespace ARFunctionLab
             driver.rotationInput = new InputActionProperty(new InputAction("Rotation", InputActionType.Value, rotation));
         }
 
-        private void Controller(Transform parent, string hand, XRInteractionManager manager, Material material)
+        private XRRayInteractor Controller(Transform parent, string hand, XRInteractionManager manager, Material material)
         {
-            Pointer(parent, hand + " Ray", "<XRController>{" + hand + "}",
+            return Pointer(parent, hand + " Ray", "<XRController>{" + hand + "}",
                 "pointerPosition", "pointerRotation", "triggerPressed", "trigger", false, null, manager, material);
         }
 
@@ -111,7 +112,7 @@ namespace ARFunctionLab
                 true, "<XRController>{" + hand + "}", manager, material);
         }
 
-        private void Pointer(
+        private XRRayInteractor Pointer(
             Transform parent,
             string label,
             string device,
@@ -162,6 +163,7 @@ namespace ARFunctionLab
                 presence.suppressorTrackedProbe = new InputAction(
                     label + " Suppressor Tracked", InputActionType.Button, suppressorDevice + "/isTracked");
             }
+            return ray;
         }
     }
 }

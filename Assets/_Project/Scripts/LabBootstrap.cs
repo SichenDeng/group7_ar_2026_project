@@ -142,7 +142,7 @@ namespace ARFunctionLab
                     "Hands: pinch both, then move / spread / turn the graph", 14, UIFactory.Muted);
                 handHint.alignment = TextAlignmentOptions.Center;
                 SpatialPanelDragHandle.Create((RectTransform)canvasObject.transform, canvasObject.transform,
-                    classroom?.Interior, 276, 948);
+                    classroom?.Interior, 276, 948, true);
                 viewport.CreateDragBar(classroom?.Interior);
                 QuestGraphControls shortcuts = graph.AddComponent<QuestGraphControls>();
                 shortcuts.Initialize(viewport, ResetView);

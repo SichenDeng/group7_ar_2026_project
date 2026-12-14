@@ -8,13 +8,15 @@ namespace ARFunctionLab
         public readonly Vector3 PlayerStart;
         public readonly Vector3 FormulaPosition;
         public readonly Vector3 SurfacePosition;
+        public readonly WhiteboardInk Ink;
 
-        private ClassroomStage(Bounds interior, Transform start, Transform formula, Transform surface)
+        private ClassroomStage(Bounds interior, Transform start, Transform formula, Transform surface, WhiteboardInk ink)
         {
             Interior = interior;
             PlayerStart = start.position;
             FormulaPosition = formula.position;
             SurfacePosition = surface.position;
+            Ink = ink;
         }
 
         public static ClassroomStage Load(Material inkMaterial)
@@ -69,9 +71,10 @@ namespace ARFunctionLab
 
             var marker = pen.gameObject.AddComponent<ThreeFingerPenGrab>();
             marker.Bind(grip, tip);
-            board.gameObject.AddComponent<WhiteboardInk>().Bind(marker, inkMaterial);
+            var ink = board.gameObject.AddComponent<WhiteboardInk>();
+            ink.Bind(marker, inkMaterial);
             room.SetActive(true);
-            return new ClassroomStage(bounds, start, formula, surface);
+            return new ClassroomStage(bounds, start, formula, surface, ink);
         }
 
         private static Transform Find(Transform[] parts, string name)

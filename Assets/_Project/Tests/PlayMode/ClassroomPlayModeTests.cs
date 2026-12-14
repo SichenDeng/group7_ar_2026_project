@@ -66,16 +66,20 @@ namespace ARFunctionLab.Tests
             FindButton("Open handwriting").onClick.Invoke();
             var pad = Object.FindFirstObjectByType<HandwritingPad>();
             Assert.That(pad, Is.Not.Null);
-            pad.BeginStroke(new Vector2(4, -12));
-            pad.AppendPoint(new Vector2(44, -52));
-            pad.EndStroke();
-            pad.BeginStroke(new Vector2(4, -52));
-            pad.AppendPoint(new Vector2(44, -12));
-            pad.EndStroke();
+            WriteStroke(pad, 0, 0, 40, 40, 40, 0, 0, 40, 0); // z
+            WriteStroke(pad, 60, 0, 22, 40, 22); // upper equals line
+            WriteStroke(pad, 120, 0, 40, 40, 0); // first x stroke
+            WriteStroke(pad, 60, 0, 2, 40, 2); // lower equals line, added later
+            WriteStroke(pad, 120, 0, 0, 40, 40); // second x stroke
+            WriteStroke(pad, 167, 0, 47, 7, 52, 16, 52, 21, 46, 16, 41, 0, 26, 21, 26);
+            WriteStroke(pad, 210, 0, 20, 40, 20);
+            WriteStroke(pad, 270, 0, 40, 10, 20, 20, 10);
+            WriteStroke(pad, 270, 40, 40, 20, 10, 10, -10);
+            WriteStroke(pad, 316, 0, 50, 7, 55, 17, 55, 22, 49, 17, 44, 0, 28, 22, 28);
 
             FindButton("Recognize ink").onClick.Invoke();
             Assert.That(app.InputUI.Editor.Document.TryExport(out string source, out _), Is.True);
-            Assert.That(source, Is.EqualTo("x"));
+            Assert.That(source, Is.EqualTo("x^2-y^2"));
             Assert.That(plotter.CurrentFormula, Is.SameAs(original));
 
             Button plot = FindButton("Plot recognized equation");
@@ -83,7 +87,15 @@ namespace ARFunctionLab.Tests
             plot.onClick.Invoke();
             Assert.That(plotter.CurrentFormula, Is.Not.SameAs(original));
             Assert.That(plotter.CurrentFormula.TryEvaluate(2, 3, null, out double z, out _), Is.True);
-            Assert.That(z, Is.EqualTo(2));
+            Assert.That(z, Is.EqualTo(-5));
+        }
+
+        private static void WriteStroke(HandwritingPad pad, float offset, params float[] points)
+        {
+            pad.BeginStroke(new Vector2(offset + points[0], points[1] - 110));
+            for (int i = 2; i < points.Length; i += 2)
+                pad.AppendPoint(new Vector2(offset + points[i], points[i + 1] - 110));
+            pad.EndStroke();
         }
 
         private static Button FindButton(string name)

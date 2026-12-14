@@ -21,19 +21,32 @@ namespace ARFunctionLab
         private int screenWidth, screenHeight;
         public RectTransform Sidebar;
         public RectTransform Controls;
+        private const float GraphControlScale = .0012f;
+        private RectTransform graphControls;
         private RectTransform dragBar;
+        private GraphRotationGizmo rotationGizmo;
+        internal bool IsRotatingWithRing => rotationGizmo != null && rotationGizmo.IsRotating;
 
         internal void CreateDragBar(Bounds? interior)
         {
-            var canvasObject = new GameObject("Graph drag bar", typeof(RectTransform), typeof(Canvas),
+            var canvasObject = new GameObject("Graph handles", typeof(RectTransform), typeof(Canvas),
                 typeof(TrackedDeviceGraphicRaycaster));
             Canvas canvas = canvasObject.GetComponent<Canvas>();
             canvas.renderMode = RenderMode.WorldSpace;
             canvas.worldCamera = view;
-            dragBar = (RectTransform)canvasObject.transform;
-            dragBar.sizeDelta = new Vector2(208, 48);
-            dragBar.localScale = Vector3.one * .0012f;
-            SpatialPanelDragHandle.Create(dragBar, transform, interior, 0, 0);
+            graphControls = (RectTransform)canvasObject.transform;
+            graphControls.sizeDelta = new Vector2(2048, 2048);
+            graphControls.localScale = Vector3.one * GraphControlScale;
+            dragBar = SpatialPanelDragHandle.Create(graphControls, transform, interior, 0, 0);
+            CenterAnchors(dragBar);
+
+            rotationGizmo = new GameObject("Graph rotation sphere").AddComponent<GraphRotationGizmo>();
+            rotationGizmo.Initialize(transform);
+        }
+
+        private static void CenterAnchors(RectTransform rect)
+        {
+            rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.one * .5f;
         }
 
         public void Initialize(Camera camera, SurfacePlotter target, GraphDisplay grid, CrossSectionDisplay cut, Transform graphContent, bool isQuest, bool isClassroom = false)
@@ -80,14 +93,7 @@ namespace ARFunctionLab
 
         private void LateUpdate()
         {
-            if (dragBar != null && plotter.LastResult != null)
-            {
-                Vector3 forward = Vector3.ProjectOnPlane(transform.position - view.transform.position, Vector3.up);
-                if (forward.sqrMagnitude > .001f)
-                    dragBar.rotation = Quaternion.LookRotation(forward, Vector3.up);
-                float drop = display.LocalBounds.extents.y * transform.lossyScale.y + .08f;
-                dragBar.position = transform.position - Vector3.up * drop - dragBar.forward * .05f;
-            }
+            if (graphControls != null && plotter.LastResult != null) PositionGraphControls();
             if (quest || Sidebar == null || (screenWidth == Screen.width && screenHeight == Screen.height)) return;
             screenWidth = Screen.width;
             screenHeight = Screen.height;
@@ -102,6 +108,31 @@ namespace ARFunctionLab
                 Controls.anchoredPosition = new Vector2(0, 18);
             }
             Fit();
+        }
+
+        private void PositionGraphControls()
+        {
+            Vector3 forward = Vector3.ProjectOnPlane(transform.position - view.transform.position, Vector3.up);
+            if (forward.sqrMagnitude > .001f)
+                graphControls.rotation = Quaternion.LookRotation(forward, Vector3.up);
+
+            Vector3 halfSize = display.LocalBounds.extents;
+            Vector3 x = transform.TransformVector(Vector3.right * halfSize.x);
+            Vector3 y = transform.TransformVector(Vector3.up * halfSize.y);
+            Vector3 z = transform.TransformVector(Vector3.forward * halfSize.z);
+            float width = Mathf.Max(.12f, ProjectExtent(graphControls.right, x, y, z));
+            float height = Mathf.Max(.12f, ProjectExtent(graphControls.up, x, y, z));
+            float depth = ProjectExtent(graphControls.forward, x, y, z);
+            graphControls.position = transform.position - graphControls.forward * (depth + .025f);
+            dragBar.anchoredPosition = Vector2.down * ((height + .105f) / GraphControlScale);
+            rotationGizmo.Position(graphControls.position + graphControls.right * (width + .18f),
+                graphControls.rotation);
+        }
+
+        private static float ProjectExtent(Vector3 axis, Vector3 x, Vector3 y, Vector3 z)
+        {
+            return Mathf.Abs(Vector3.Dot(axis, x)) + Mathf.Abs(Vector3.Dot(axis, y)) +
+                Mathf.Abs(Vector3.Dot(axis, z));
         }
 
         public static float FitDistance(Bounds bounds, Matrix4x4 localToWorld, Quaternion cameraRotation, Vector3 center, float verticalFov, float aspect)
@@ -175,7 +206,8 @@ namespace ARFunctionLab
 
         private void OnDestroy()
         {
-            if (dragBar != null) Destroy(dragBar.gameObject);
+            if (graphControls != null) Destroy(graphControls.gameObject);
+            if (rotationGizmo != null) Destroy(rotationGizmo.gameObject);
             if (plotter == null) return;
             plotter.SurfaceChanged -= Refresh;
             plotter.CrossSectionChanged -= RefreshCrossSection;

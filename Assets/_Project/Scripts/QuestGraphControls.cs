@@ -129,7 +129,7 @@ namespace ARFunctionLab
 
         private void UpdateHandGesture()
         {
-            if (SpatialPanelDragHandle.IsDragging)
+            if (SpatialPanelDragHandle.IsDragging || viewport.IsRotatingWithRing)
             {
                 StopHandGesture();
                 return;

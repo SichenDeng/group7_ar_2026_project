@@ -96,8 +96,17 @@ namespace ARFunctionLab
                 "Cross section equation", transform, 28, 798, 648, 34, "", 18, UIFactory.Muted);
             cutEquationLabel.alignment = TextAlignmentOptions.Center;
             BuildMenu();
-            var handwriting = new HandwritingPanel(this);
-            UIFactory.Button("Open handwriting", transform, 474, 18, 142, 44, "Handwrite", handwriting.Toggle);
+            if (whiteboardInk != null && whiteboardInk.enabled)
+            {
+                whiteboardInk.CreateFormulaControls(this, GetComponentInParent<Canvas>().worldCamera);
+                UIFactory.Button("Recognize from board", transform, 474, 18, 142, 44,
+                    "Recognize", whiteboardInk.RecognizeEquation);
+            }
+            else
+            {
+                var handwriting = new HandwritingPanel(this);
+                UIFactory.Button("Open handwriting", transform, 474, 18, 142, 44, "Handwrite", handwriting.Toggle);
+            }
             Editor.ContentChanged += OnDraftChanged;
             // Dragging the plane changes the value without going through this panel.
             plotter.CrossSectionChanged += OnCrossSectionChanged;
@@ -510,7 +519,7 @@ namespace ARFunctionLab
             return true;
         }
 
-        private void ShowError(string message)
+        internal void ShowError(string message)
         {
             status.text = message;
             status.color = new Color(0.7f, 0.18f, 0.22f);
