@@ -54,6 +54,77 @@ namespace ARFunctionLab.Tests
         }
 
         [Test]
+        public void YExplicitSurfaceCutsAlongXAndSweepsZ()
+        {
+            SurfaceSettings settings = Settings();
+            settings.xMin = -1;
+            settings.xMax = 1;
+            settings.zMin = -2;
+            settings.zMax = 2;
+
+            CrossSectionCurve curve = Sample(
+                "y = x^2+z^2", settings, CrossSectionAxis.X, 1, 4);
+
+            Assert.That(curve.Segments.Count, Is.EqualTo(1));
+            Assert.That(curve.Segments[0].Count, Is.EqualTo(5));
+            foreach (Vector3 point in curve.Segments[0])
+            {
+                Vector3 math = GraphCoordinates.ToMath(point);
+                Assert.That(math.x, Is.EqualTo(1f).Within(MeshTolerance));
+                Assert.That(math.y, Is.EqualTo(1f + math.z * math.z).Within(MeshTolerance));
+            }
+        }
+
+        [Test]
+        public void XExplicitSurfaceCutsAlongZAndSweepsY()
+        {
+            SurfaceSettings settings = Settings();
+            settings.yMin = -2;
+            settings.yMax = 2;
+            settings.zMin = -1;
+            settings.zMax = 1;
+
+            CrossSectionCurve curve = Sample(
+                "x = y-z", settings, CrossSectionAxis.Z, 1, 4);
+
+            Assert.That(curve.Segments.Count, Is.EqualTo(1));
+            Assert.That(curve.Segments[0].Count, Is.EqualTo(5));
+            foreach (Vector3 point in curve.Segments[0])
+            {
+                Vector3 math = GraphCoordinates.ToMath(point);
+                Assert.That(math.z, Is.EqualTo(1f).Within(MeshTolerance));
+                Assert.That(math.x, Is.EqualTo(math.y - 1f).Within(MeshTolerance));
+            }
+        }
+
+        [Test]
+        public void CuttingAlongTheDependentAxisIsRejected()
+        {
+            CrossSectionCurve curve = Sample(
+                "y = x+z", Settings(), CrossSectionAxis.Y, 0, 8);
+
+            Assert.That(curve.Segments, Is.Empty);
+            Assert.That(curve.ValidSamples, Is.Zero);
+        }
+
+        [Test]
+        public void CutAxisCyclesBetweenTheTwoIndependentVariables()
+        {
+            FormulaParser parser = new FormulaParser();
+            Assert.That(parser.TryParse(
+                "y = x+z", null, out ParsedFormula formula, out FormulaError error),
+                Is.True, error == null ? "Formula did not parse." : error.Message);
+
+            Assert.That(CrossSectionSettings.FirstIndependentAxis(formula), Is.EqualTo(CrossSectionAxis.X));
+            Assert.That(
+                CrossSectionSettings.NextIndependentAxis(formula, CrossSectionAxis.X),
+                Is.EqualTo(CrossSectionAxis.Z));
+            Assert.That(
+                CrossSectionSettings.NextIndependentAxis(formula, CrossSectionAxis.Z),
+                Is.EqualTo(CrossSectionAxis.X));
+        }
+
+        [Test]
         public void EachAxisSweepsItsOwnCoordinate()
         {
             // Deliberately asymmetric so swapping the two ranges would be visible.

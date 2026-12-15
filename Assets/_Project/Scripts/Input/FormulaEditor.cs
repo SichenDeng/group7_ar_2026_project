@@ -279,27 +279,32 @@ namespace ARFunctionLab
             Changed();
         }
 
-        public void LoadPreset(int preset)
+        public void LoadPreset(int preset, SurfaceAxis dependentAxis = SurfaceAxis.Z)
         {
             Clear();
+            SurfaceAxis firstAxis;
+            SurfaceAxis secondAxis;
+            GraphCoordinates.IndependentAxes(dependentAxis, out firstAxis, out secondAxis);
+            string first = GraphCoordinates.Symbol(firstAxis).ToString();
+            string second = GraphCoordinates.Symbol(secondAxis).ToString();
             if (preset == 0)
             {
-                InsertTemplate(MathNodeKind.Function, "sin"); InsertText("x"); ExitSlot();
-                InsertText("+"); InsertTemplate(MathNodeKind.Function, "cos"); InsertText("y"); ExitSlot();
+                InsertTemplate(MathNodeKind.Function, "sin"); InsertText(first); ExitSlot();
+                InsertText("+"); InsertTemplate(MathNodeKind.Function, "cos"); InsertText(second); ExitSlot();
             }
             else if (preset == 1)
             {
-                InsertText("x"); InsertTemplate(MathNodeKind.Power, "", true);
-                InsertText("-"); InsertText("y"); InsertTemplate(MathNodeKind.Power, "", true);
+                InsertText(first); InsertTemplate(MathNodeKind.Power, "", true);
+                InsertText("-"); InsertText(second); InsertTemplate(MathNodeKind.Power, "", true);
             }
             else if (preset == 2)
             {
-                InsertTemplate(MathNodeKind.Root); InsertText("4-x"); InsertTemplate(MathNodeKind.Power, "", true);
-                InsertText("-y"); InsertTemplate(MathNodeKind.Power, "", true); ExitSlot();
+                InsertTemplate(MathNodeKind.Root); InsertText("4-" + first); InsertTemplate(MathNodeKind.Power, "", true);
+                InsertText("-" + second); InsertTemplate(MathNodeKind.Power, "", true); ExitSlot();
             }
             else
             {
-                InsertText("1"); InsertTemplate(MathNodeKind.Fraction); InsertText("x"); ExitSlot();
+                InsertText("1"); InsertTemplate(MathNodeKind.Fraction); InsertText(first); ExitSlot();
             }
         }
     }

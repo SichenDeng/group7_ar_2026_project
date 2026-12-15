@@ -39,12 +39,20 @@ namespace ARFunctionLab
 
         public bool TryExpandDomain(out string message)
         {
-            return TrySetDomain(settings.xMin * 2, settings.xMax * 2, settings.yMin * 2, settings.yMax * 2, out message);
+            return TrySetDomain(
+                settings.xMin * 2, settings.xMax * 2,
+                settings.yMin * 2, settings.yMax * 2,
+                settings.zMin * 2, settings.zMax * 2,
+                out message);
         }
 
         public bool TryShrinkDomain(out string message)
         {
-            return TrySetDomain(settings.xMin * 0.5, settings.xMax * 0.5, settings.yMin * 0.5, settings.yMax * 0.5, out message);
+            return TrySetDomain(
+                settings.xMin * 0.5, settings.xMax * 0.5,
+                settings.yMin * 0.5, settings.yMax * 0.5,
+                settings.zMin * 0.5, settings.zMax * 0.5,
+                out message);
         }
 
         public bool TrySetDomain(double xMin, double xMax, double yMin, double yMax, out string message)
@@ -54,6 +62,25 @@ namespace ARFunctionLab
             candidate.xMax = xMax;
             candidate.yMin = yMin;
             candidate.yMax = yMax;
+            return TryApplySettings(candidate, out message);
+        }
+
+        public bool TrySetDomain(
+            double xMin,
+            double xMax,
+            double yMin,
+            double yMax,
+            double zMin,
+            double zMax,
+            out string message)
+        {
+            SurfaceSettings candidate = settings.Copy();
+            candidate.xMin = xMin;
+            candidate.xMax = xMax;
+            candidate.yMin = yMin;
+            candidate.yMax = yMax;
+            candidate.zMin = zMin;
+            candidate.zMax = zMax;
             return TryApplySettings(candidate, out message);
         }
 
@@ -82,7 +109,7 @@ namespace ARFunctionLab
             LastResult = result;
             settings = candidate;
             // A new domain can leave the cutting plane outside the plotted area.
-            crossSection.ClampToDomain(settings);
+            crossSection.ClampToDomain(settings, formula);
             Release(oldMesh);
             message = result.Mesh.vertexCount.ToString("N0") + " vertices  |  " + result.Triangles.ToString("N0") + " triangles  |  " + result.Milliseconds.ToString("F1") + " ms";
             if (result.UndefinedSamples > 0 || result.ExcludedSamples > 0)
@@ -96,16 +123,25 @@ namespace ARFunctionLab
         public void ToggleCrossSection()
         {
             crossSection.enabled = !crossSection.enabled;
-            if (crossSection.enabled) crossSection.ClampToDomain(settings);
+            if (crossSection.enabled) crossSection.ClampToDomain(settings, CurrentFormula);
             RaiseCrossSectionChanged();
         }
 
         public void SetCrossSectionAxis(CrossSectionAxis axis)
         {
             if (crossSection.axis == axis) return;
+            if (CurrentFormula != null
+                && CrossSectionSettings.ToSurfaceAxis(axis) == CurrentFormula.DependentAxis) return;
             crossSection.axis = axis;
-            crossSection.ClampToDomain(settings);
+            crossSection.ClampToDomain(settings, CurrentFormula);
             RaiseCrossSectionChanged();
+        }
+
+        public void CycleCrossSectionAxis()
+        {
+            if (CurrentFormula == null) return;
+            SetCrossSectionAxis(
+                CrossSectionSettings.NextIndependentAxis(CurrentFormula, crossSection.axis));
         }
 
         /// <summary>Moves the plane by one grid tick, reusing the axis step the grid already draws.</summary>
@@ -128,7 +164,7 @@ namespace ARFunctionLab
         public void SetCrossSectionValue(double value)
         {
             crossSection.value = value;
-            crossSection.ClampToDomain(settings);
+            crossSection.ClampToDomain(settings, CurrentFormula);
             RaiseCrossSectionChanged();
         }
 

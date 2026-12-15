@@ -80,6 +80,43 @@ namespace ARFunctionLab.Tests
             Assert.That(error.Message, Is.Not.Empty);
         }
 
+        [TestCase("z = x + 2*y", SurfaceAxis.Z, 3.0, 4.0, 0.0, 11.0)]
+        [TestCase("y = x + 2*z", SurfaceAxis.Y, 3.0, 0.0, 4.0, 11.0)]
+        [TestCase("x = y + 2*z", SurfaceAxis.X, 0.0, 3.0, 4.0, 11.0)]
+        [TestCase("f(x,y) = x-y", SurfaceAxis.Z, 5.0, 2.0, 0.0, 3.0)]
+        [TestCase("f(x,z) = x-z", SurfaceAxis.Y, 5.0, 0.0, 2.0, 3.0)]
+        [TestCase("f(y,z) = y-z", SurfaceAxis.X, 0.0, 5.0, 2.0, 3.0)]
+        public void ExplicitOrientationUsesTheTwoIndependentCoordinates(
+            string source,
+            SurfaceAxis expectedAxis,
+            double x,
+            double y,
+            double z,
+            double expected)
+        {
+            ParsedFormula formula = Parse(source);
+
+            bool evaluated = formula.TryEvaluate(
+                x, y, z, new Dictionary<string, double>(), out double actual, out EvaluationError error);
+
+            Assert.That(formula.DependentAxis, Is.EqualTo(expectedAxis));
+            Assert.That(evaluated, Is.True, "Evaluation failed with " + error + ".");
+            Assert.That(actual, Is.EqualTo(expected).Within(EvaluationTolerance));
+        }
+
+        [TestCase("z = x + z")]
+        [TestCase("y = x + y")]
+        [TestCase("x = x + z")]
+        public void DependentVariableOnTheRightIsRejected(string source)
+        {
+            FormulaParser parser = new FormulaParser();
+
+            bool parsed = parser.TryParse(source, null, out _, out FormulaError error);
+
+            Assert.That(parsed, Is.False);
+            Assert.That(error.Message, Does.Contain("dependent variable"));
+        }
+
         private static ParsedFormula Parse(string source)
         {
             FormulaParser parser = new FormulaParser();

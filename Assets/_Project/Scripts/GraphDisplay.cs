@@ -23,7 +23,7 @@ namespace ARFunctionLab
             return (normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 5 ? 5 : 10) * magnitude;
         }
 
-        public void Build(SurfaceSettings settings, Bounds surface)
+        public void Build(SurfaceSettings settings, ParsedFormula formula, Bounds surface)
         {
             if (graphics != null)
             {
@@ -33,48 +33,138 @@ namespace ARFunctionLab
             }
             graphics = new GameObject("Coordinate grid").transform;
             graphics.SetParent(transform, false);
-            float xMin = (float)settings.xMin, xMax = (float)settings.xMax;
-            float yMin = (float)settings.yMin, yMax = (float)settings.yMax;
-            span = Mathf.Max(xMax - xMin, yMax - yMin);
-            float zMin = Mathf.Min(0, surface.min.y) - span * 0.04f;
-            float zMax = Mathf.Max(0, surface.max.y) + span * 0.08f;
+            SurfaceAxis firstAxis;
+            SurfaceAxis secondAxis;
+            GraphCoordinates.IndependentAxes(formula.DependentAxis, out firstAxis, out secondAxis);
+            double firstMin;
+            double firstMax;
+            double secondMin;
+            double secondMax;
+            settings.GetDomain(firstAxis, out firstMin, out firstMax);
+            settings.GetDomain(secondAxis, out secondMin, out secondMax);
+            Vector3 surfaceMin = GraphCoordinates.ToMath(surface.min);
+            Vector3 surfaceMax = GraphCoordinates.ToMath(surface.max);
+            double outputMin = Math.Min(0, GraphCoordinates.Coordinate(surfaceMin, formula.DependentAxis));
+            double outputMax = Math.Max(0, GraphCoordinates.Coordinate(surfaceMax, formula.DependentAxis));
+            span = Mathf.Max(
+                0.1f,
+                Mathf.Max(
+                    (float)(firstMax - firstMin),
+                    Mathf.Max((float)(secondMax - secondMin), (float)(outputMax - outputMin))));
+            outputMin -= span * 0.04f;
+            outputMax += span * 0.08f;
             Color grid = new Color(0.35f, 0.45f, 0.6f, 0.35f);
-            ForTicks(settings.xMin, settings.xMax, value =>
+            ForTicks(firstMin, firstMax, value =>
             {
-                float x = (float)value;
-                AddLine("Grid x", new Vector3(x, 0, yMin), new Vector3(x, 0, yMax), grid, span * 0.001f);
-                if (IsLabelTick(value, xMax - xMin))
-                    AddLabel(Number(value), new Vector3(x, 0, yMin - span * 0.055f), TickColor, false);
+                AddLine(
+                    "Grid " + GraphCoordinates.Symbol(firstAxis),
+                    Point(firstAxis, value, secondAxis, secondMin, formula.DependentAxis, 0),
+                    Point(firstAxis, value, secondAxis, secondMax, formula.DependentAxis, 0),
+                    grid,
+                    span * 0.001f);
+                if (IsLabelTick(value, firstMax - firstMin))
+                    AddLabel(
+                        Number(value),
+                        Point(firstAxis, value, secondAxis, secondMin - span * 0.055f,
+                            formula.DependentAxis, 0),
+                        TickColor,
+                        false);
             });
-            ForTicks(settings.yMin, settings.yMax, value =>
+            ForTicks(secondMin, secondMax, value =>
             {
-                float y = (float)value;
-                AddLine("Grid y", new Vector3(xMin, 0, y), new Vector3(xMax, 0, y), grid, span * 0.001f);
-                if (IsLabelTick(value, yMax - yMin) && Math.Abs(value - yMin) > span * 1e-6)
-                    AddLabel(Number(value), new Vector3(xMin - span * 0.055f, 0, y), TickColor, false);
+                AddLine(
+                    "Grid " + GraphCoordinates.Symbol(secondAxis),
+                    Point(firstAxis, firstMin, secondAxis, value, formula.DependentAxis, 0),
+                    Point(firstAxis, firstMax, secondAxis, value, formula.DependentAxis, 0),
+                    grid,
+                    span * 0.001f);
+                if (IsLabelTick(value, secondMax - secondMin)
+                    && Math.Abs(value - secondMin) > span * 1e-6)
+                    AddLabel(
+                        Number(value),
+                        Point(firstAxis, firstMin - span * 0.055f, secondAxis, value,
+                            formula.DependentAxis, 0),
+                        TickColor,
+                        false);
             });
-            // Draw true coordinate axes only when they intersect the plotting rectangle.
-            if (yMin <= 0 && yMax >= 0)
-                AddLine("X axis", new Vector3(xMin, 0, 0), new Vector3(xMax, 0, 0), XColor, span * 0.0025f);
-            if (xMin <= 0 && xMax >= 0)
-                AddLine("Y axis", new Vector3(0, 0, yMin), new Vector3(0, 0, yMax), YColor, span * 0.0025f);
-            AddLabel("x", new Vector3(xMax + span * 0.05f, 0, Mathf.Clamp(0, yMin, yMax)), XColor, true);
-            AddLabel("y", new Vector3(Mathf.Clamp(0, xMin, xMax), 0, yMax + span * 0.05f), YColor, true);
-            if (xMin <= 0 && xMax >= 0 && yMin <= 0 && yMax >= 0)
-            {
-                AddLine("Z axis", new Vector3(0, zMin, 0), new Vector3(0, zMax, 0), ZColor, span * 0.0025f);
-                AddLabel("z", new Vector3(0, zMax + span * 0.04f, 0), ZColor, true);
-                ForTicks(zMin, zMax, value =>
-                {
-                    if (Math.Abs(value) < 1e-12) return;
-                    AddLine("Z tick", new Vector3(-span * 0.009f, (float)value, 0), new Vector3(span * 0.009f, (float)value, 0), ZColor, span * 0.001f);
-                    AddLabel(Number(value), new Vector3(span * 0.035f, (float)value, 0), TickColor, false);
-                });
-            }
+
+            Vector3 mathMin = Vector3.zero;
+            Vector3 mathMax = Vector3.zero;
+            Set(ref mathMin, firstAxis, (float)firstMin);
+            Set(ref mathMax, firstAxis, (float)firstMax);
+            Set(ref mathMin, secondAxis, (float)secondMin);
+            Set(ref mathMax, secondAxis, (float)secondMax);
+            Set(ref mathMin, formula.DependentAxis, (float)outputMin);
+            Set(ref mathMax, formula.DependentAxis, (float)outputMax);
+            AddCoordinateAxis(SurfaceAxis.X, mathMin, mathMax, XColor);
+            AddCoordinateAxis(SurfaceAxis.Y, mathMin, mathMax, YColor);
+            AddCoordinateAxis(SurfaceAxis.Z, mathMin, mathMax, ZColor);
+
             Bounds bounds = new Bounds();
-            bounds.SetMinMax(new Vector3(xMin, zMin, yMin), new Vector3(xMax, zMax, yMax));
+            bounds.SetMinMax(
+                GraphCoordinates.ToUnity(mathMin.x, mathMin.y, mathMin.z),
+                GraphCoordinates.ToUnity(mathMax.x, mathMax.y, mathMax.z));
             bounds.Expand(span * 0.22f);
             LocalBounds = bounds;
+        }
+
+        private void AddCoordinateAxis(
+            SurfaceAxis axis, Vector3 minimum, Vector3 maximum, Color color)
+        {
+            SurfaceAxis otherA;
+            SurfaceAxis otherB;
+            OtherAxes(axis, out otherA, out otherB);
+            double otherAMin = GraphCoordinates.Coordinate(minimum, otherA);
+            double otherAMax = GraphCoordinates.Coordinate(maximum, otherA);
+            double otherBMin = GraphCoordinates.Coordinate(minimum, otherB);
+            double otherBMax = GraphCoordinates.Coordinate(maximum, otherB);
+            if (otherAMin > 0 || otherAMax < 0 || otherBMin > 0 || otherBMax < 0) return;
+
+            double min = GraphCoordinates.Coordinate(minimum, axis);
+            double max = GraphCoordinates.Coordinate(maximum, axis);
+            AddLine(
+                char.ToUpperInvariant(GraphCoordinates.Symbol(axis)) + " axis",
+                Point(axis, min, otherA, 0, otherB, 0),
+                Point(axis, max, otherA, 0, otherB, 0),
+                color,
+                span * 0.0025f);
+            AddLabel(
+                GraphCoordinates.Symbol(axis).ToString(),
+                Point(axis, max + span * 0.05f, otherA, 0, otherB, 0),
+                color,
+                true);
+        }
+
+        private static void OtherAxes(
+            SurfaceAxis axis, out SurfaceAxis first, out SurfaceAxis second)
+        {
+            if (axis == SurfaceAxis.X) { first = SurfaceAxis.Y; second = SurfaceAxis.Z; }
+            else if (axis == SurfaceAxis.Y) { first = SurfaceAxis.X; second = SurfaceAxis.Z; }
+            else { first = SurfaceAxis.X; second = SurfaceAxis.Y; }
+        }
+
+        private static Vector3 Point(
+            SurfaceAxis firstAxis,
+            double first,
+            SurfaceAxis secondAxis,
+            double second,
+            SurfaceAxis thirdAxis,
+            double third)
+        {
+            double x = 0;
+            double y = 0;
+            double z = 0;
+            GraphCoordinates.SetCoordinate(ref x, ref y, ref z, firstAxis, first);
+            GraphCoordinates.SetCoordinate(ref x, ref y, ref z, secondAxis, second);
+            GraphCoordinates.SetCoordinate(ref x, ref y, ref z, thirdAxis, third);
+            return GraphCoordinates.ToUnity(x, y, z);
+        }
+
+        private static void Set(ref Vector3 point, SurfaceAxis axis, float value)
+        {
+            if (axis == SurfaceAxis.X) point.x = value;
+            else if (axis == SurfaceAxis.Y) point.y = value;
+            else point.z = value;
         }
 
         private static string Number(double value)

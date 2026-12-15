@@ -22,6 +22,7 @@ namespace ARFunctionLab
         private Mesh mesh;
         private Hand left;
         private Hand right;
+        private int lastTrackingState = -1;
 
         private void Awake()
         {
@@ -53,8 +54,16 @@ namespace ARFunctionLab
                 tracking = subsystems.Find(candidate => candidate.running);
             }
 
-            left.Update(tracking != null ? tracking.leftHand : default);
-            right.Update(tracking != null ? tracking.rightHand : default);
+            XRHand leftHand = tracking != null ? tracking.leftHand : default;
+            XRHand rightHand = tracking != null ? tracking.rightHand : default;
+            int state = tracking == null ? 0 : 1 + (leftHand.isTracked ? 1 : 0) + (rightHand.isTracked ? 2 : 0);
+            if (lastTrackingState != state)
+            {
+                lastTrackingState = state;
+                Debug.Log($"AR Function Lab hand tracking: subsystem={tracking != null}, left={leftHand.isTracked}, right={rightHand.isTracked}");
+            }
+            left.Update(leftHand);
+            right.Update(rightHand);
         }
 
         private void OnDisable()

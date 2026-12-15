@@ -37,6 +37,17 @@ namespace ARFunctionLab.Tests
             Assert.That(message, Does.Contain("minimum"));
         }
 
+        [Test]
+        public void ReversedZDomainIsRejected()
+        {
+            SurfaceSettings settings = new SurfaceSettings { zMin = 1, zMax = -1 };
+
+            bool valid = settings.Validate(out string message);
+
+            Assert.That(valid, Is.False);
+            Assert.That(message, Does.Contain("minimum"));
+        }
+
         [TestCase(0.0)]
         [TestCase(1000001.0)]
         public void InvalidHeightLimitIsRejected(double maximumAbsoluteHeight)

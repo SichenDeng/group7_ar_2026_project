@@ -21,13 +21,23 @@ namespace ARFunctionLab
             private float Size => Mathf.Max(Bounds.width, Bounds.height);
         }
 
+        private struct StrokePair
+        {
+            public int First;
+            public int Second;
+            public Glyph Glyph;
+            public float Error;
+        }
+
         private static readonly Glyph[] Templates =
         {
             Template('x', "0,4 4,0|0,0 4,4"),
             Template('x', "0,4 2,2 4,0|4,4 2,2 0,0"),
             Template('y', "0,4 1,2 2,1|4,4 2,1 1,-1"),
+            Template('y', "0,4 1,1 2,0|4,4 2,0 1,-2"),
             Template('y', "0,4 1,2 2,2 4,4 3,1 2,-1 0,-2"),
             Template('z', "0,4 4,4 0,0 4,0"),
+            Template('z', "0,3.5 2,4 4,4 3,3 1,1 0,0 2,0 4,.5"),
             Template('=', "0,2 4,2|0,0 4,0"),
             Template('+', "0,2 4,2|2,0 2,4"),
             Template('-', "0,0 4,0"),
@@ -76,21 +86,35 @@ namespace ARFunctionLab
             float normalHeight = heights.Count == 0 ? 0f : heights[heights.Count / 2];
 
             var glyphs = new List<Glyph>();
+            var pairs = new List<StrokePair>();
             for (int i = 0; i < strokes.Count; i++)
             {
+                for (int j = i + 1; j < strokes.Count; j++)
+                {
+                    if (!OverlapsColumn(bounds[i], bounds[j])) continue;
+                    Glyph pair = Sample(new[] { strokes[i], strokes[j] });
+                    float error = Match(pair);
+                    if (error >= 0.17f) continue;
+                    if (pair.Symbol == '=' && !LooksLikeEquals(bounds[i], bounds[j])) continue;
+                    pairs.Add(new StrokePair { First = i, Second = j, Glyph = pair,
+                        Error = error + Mathf.Min(.024f, (j - i - 1) * .003f) });
+                }
+            }
+
+            pairs.Sort((a, b) => a.Error.CompareTo(b.Error));
+            var used = new bool[strokes.Count];
+            foreach (StrokePair pair in pairs)
+            {
+                if (used[pair.First] || used[pair.Second]) continue;
+                glyphs.Add(pair.Glyph);
+                used[pair.First] = used[pair.Second] = true;
+            }
+
+            for (int i = 0; i < strokes.Count; i++)
+            {
+                if (used[i]) continue;
                 Glyph glyph = Sample(new[] { strokes[i] });
                 float singleError = Match(glyph);
-                if (i + 1 < strokes.Count && OverlapsColumn(bounds[i], bounds[i + 1]))
-                {
-                    Glyph pair = Sample(new[] { strokes[i], strokes[i + 1] });
-                    float pairError = Match(pair);
-                    if (pairError < 0.17f)
-                    {
-                        glyphs.Add(pair);
-                        i++;
-                        continue;
-                    }
-                }
                 if (normalHeight > 0f && Mathf.Max(glyph.Bounds.width, glyph.Bounds.height) < normalHeight * 0.15f)
                     glyph.Symbol = '.';
                 else if (singleError > MaxError)
@@ -127,6 +151,15 @@ namespace ARFunctionLab
             expression = text.ToString();
             message = "";
             return true;
+        }
+
+        private static bool LooksLikeEquals(Rect a, Rect b)
+        {
+            float width = Mathf.Max(a.width, b.width);
+            float gap = Mathf.Abs(a.center.y - b.center.y);
+            return a.height < a.width * .35f && b.height < b.width * .35f &&
+                Mathf.Min(a.width, b.width) > width * .58f &&
+                gap > width * .1f && gap < width * .8f;
         }
 
         private static bool OverlapsColumn(Rect a, Rect b)

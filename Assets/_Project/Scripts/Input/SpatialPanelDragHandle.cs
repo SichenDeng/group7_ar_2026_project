@@ -19,23 +19,28 @@ namespace ARFunctionLab
         private Vector3 grabOffset;
         private Vector3 inset;
         private Color idleColor;
+        private bool allowDepth;
+        private Vector3 initialRayOrigin;
 
-        public void Initialize(Transform target, Graphic indicator, Bounds? interior)
+        public void Initialize(Transform target, Graphic indicator, Bounds? interior, bool moveInDepth = false)
         {
             this.target = target;
             bar = indicator;
             room = interior;
             idleColor = bar.color;
+            allowDepth = moveInDepth;
         }
 
-        internal static void Create(RectTransform parent, Transform target, Bounds? interior, float x, float y)
+        internal static RectTransform Create(RectTransform parent, Transform target, Bounds? interior,
+            float x, float y, bool moveInDepth = false)
         {
             RectTransform area = UIFactory.Rect("Grab handle", parent, x, y, 208, 48);
             area.gameObject.AddComponent<Image>().color = Color.clear;
             Image bar = UIFactory.Panel("Grab bar", area, 32, 20, 144, 8, UIFactory.Accent);
             UIFactory.Round(bar);
             bar.raycastTarget = false;
-            area.gameObject.AddComponent<SpatialPanelDragHandle>().Initialize(target, bar, interior);
+            area.gameObject.AddComponent<SpatialPanelDragHandle>().Initialize(target, bar, interior, moveInDepth);
+            return area;
         }
 
         public void OnPointerDown(PointerEventData eventData)
@@ -44,9 +49,10 @@ namespace ARFunctionLab
                 !(eventData is TrackedDeviceEventData tracked)) return;
 
             dragPlane = new Plane(transform.forward, transform.position);
-            if (!TryGetPoint(tracked, out Vector3 point)) return;
+            if (!TryGetPoint(tracked, dragPlane, out Vector3 point)) return;
 
             grabOffset = target.position - point;
+            initialRayOrigin = tracked.rayPoints[0];
             inset = Vector3.one * 0.12f;
             if (target is RectTransform rect)
                 inset += Abs(rect.TransformVector(Vector3.right * rect.rect.width * .5f)) +
@@ -78,7 +84,10 @@ namespace ARFunctionLab
 
         private void FollowPointer()
         {
-            if (!TryGetPoint(pointer, out Vector3 point)) return;
+            if (pointer.rayPoints == null || pointer.rayPoints.Count < 2) return;
+            Plane plane = dragPlane;
+            if (allowDepth) plane.distance -= Vector3.Dot(pointer.rayPoints[0] - initialRayOrigin, dragPlane.normal);
+            if (!TryGetPoint(pointer, plane, out Vector3 point)) return;
             Vector3 position = point + grabOffset;
             if (room.HasValue)
             {
@@ -91,7 +100,7 @@ namespace ARFunctionLab
             target.position = position;
         }
 
-        private bool TryGetPoint(TrackedDeviceEventData tracked, out Vector3 point)
+        private static bool TryGetPoint(TrackedDeviceEventData tracked, Plane plane, out Vector3 point)
         {
             point = default;
             var points = tracked.rayPoints;
@@ -101,7 +110,7 @@ namespace ARFunctionLab
                 Vector3 segment = points[i] - points[i - 1];
                 if (segment.sqrMagnitude < 0.000001f) continue;
                 var ray = new Ray(points[i - 1], segment.normalized);
-                if (dragPlane.Raycast(ray, out float distance) && distance <= segment.magnitude + 0.001f)
+                if (plane.Raycast(ray, out float distance) && distance <= segment.magnitude + 0.001f)
                 {
                     point = ray.GetPoint(distance);
                     return true;

@@ -136,8 +136,8 @@ namespace ARFunctionLab
 
         private string DisplaySymbol(string text)
         {
-            if (text == "*") return "Ã—";
-            if (text == "-") return "âˆ’";
+            if (text == "*") return "\u00d7";
+            if (text == "-") return "\u2212";
             return text;
         }
 

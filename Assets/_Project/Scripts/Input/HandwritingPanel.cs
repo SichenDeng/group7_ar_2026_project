@@ -12,9 +12,7 @@ namespace ARFunctionLab
         private readonly TextMeshProUGUI feedback;
         private readonly Button plot;
         private readonly HandwrittenFormula recognizer = new HandwrittenFormula();
-
-        private WhiteboardInk board;
-        private int boardRevision;
+        private int inkRevision;
 
         public HandwritingPanel(FormulaInputUI input)
         {
@@ -28,11 +26,12 @@ namespace ARFunctionLab
 
             UIFactory.Panel("Ink background", root, 16, 70, 628, 428, UIFactory.Card);
             RectTransform ink = UIFactory.Rect("Ink", root, 16, 70, 628, 428);
+            ink.gameObject.AddComponent<CanvasRenderer>();
             pad = ink.gameObject.AddComponent<HandwritingPad>();
             pad.color = UIFactory.Ink;
 
-            UIFactory.Button("Undo stroke", root, 16, 520, 80, 48, "Undo", Undo);
-            UIFactory.Button("Clear ink", root, 104, 520, 80, 48, "Clear", Clear);
+            UIFactory.Button("Undo stroke", root, 16, 520, 80, 48, "Undo", pad.UndoStroke);
+            UIFactory.Button("Clear ink", root, 104, 520, 80, 48, "Clear", pad.ClearInk);
             UIFactory.Button("Recognize ink", root, 192, 520, 142, 48, "Recognize", Recognize);
             plot = UIFactory.Button("Plot recognized equation", root, 342, 520, 138, 48, "Plot",
                 Plot, true);
@@ -50,6 +49,7 @@ namespace ARFunctionLab
 
         private void OnInkChanged()
         {
+            inkRevision++;
             plot.interactable = false;
             feedback.text = "Select Recognize to preview the equation.";
         }
@@ -57,38 +57,24 @@ namespace ARFunctionLab
         private void Recognize()
         {
             pad.EndStroke();
-            board = pad.Strokes.Count == 0 ? Object.FindFirstObjectByType<WhiteboardInk>() : null;
-            if (board != null) boardRevision = board.Revision;
-            var strokes = board != null ? board.Strokes : pad.Strokes;
-            plot.interactable = input.TryPreviewInk(strokes, recognizer, out string message);
-            feedback.text = plot.interactable ? "Review the equation above. Select Plot, or Edit to use the keyboard." : message;
+            plot.interactable = false;
+            int revision = inkRevision;
+            feedback.text = "Recognizing...";
+            input.RecognizeInk(pad.Strokes, recognizer, () => revision == inkRevision, (previewed, message) =>
+            {
+                if (plot == null) return;
+                plot.interactable = previewed;
+                feedback.text = previewed
+                    ? "Review the equation above. Select Plot, or Edit to use the keyboard." + (message == "" ? "" : " " + message)
+                    : message;
+            });
         }
 
         private void Plot()
         {
-            if (board != null && board.Revision != boardRevision)
-            {
-                OnInkChanged();
-                return;
-            }
             if (input.TryGenerate()) panel.SetActive(false);
             else feedback.text = input.StatusMessage;
         }
 
-        private void Undo()
-        {
-            if (pad.Strokes.Count > 0) pad.UndoStroke();
-            else
-            {
-                Object.FindFirstObjectByType<WhiteboardInk>()?.UndoStroke();
-                OnInkChanged();
-            }
-        }
-
-        private void Clear()
-        {
-            if (pad.Strokes.Count == 0) Object.FindFirstObjectByType<WhiteboardInk>()?.ClearInk();
-            pad.ClearInk();
-        }
     }
 }

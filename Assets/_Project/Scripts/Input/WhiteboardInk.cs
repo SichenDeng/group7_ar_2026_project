@@ -1,6 +1,10 @@
 using System.Collections.Generic;
+using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 using UnityEngine.XR.Hands;
+using UnityEngine.XR.Interaction.Toolkit.Interactors;
+using UnityEngine.XR.Interaction.Toolkit.UI;
 
 namespace ARFunctionLab
 {
@@ -15,6 +19,7 @@ namespace ARFunctionLab
         [SerializeField, Range(0.05f, 1f)] private float writableWidth = 0.5f;
 
         private readonly List<List<Vector2>> strokes = new List<List<Vector2>>();
+        private readonly HandwrittenFormula recognizer = new HandwrittenFormula();
         private readonly List<LineRenderer> lines = new List<LineRenderer>();
         private List<Vector2> active;
         private Vector3 bottomLeft;
@@ -27,6 +32,13 @@ namespace ARFunctionLab
         private float pendingSince;
         private bool cursorTouching;
         private FormulaInputUI formulaInput;
+        private FormulaView boardFormula;
+        private Button boardPlot;
+        private TextMeshProUGUI boardStatus;
+        private int previewRevision = -1;
+        private XRRayInteractor leftController;
+        private XRRayInteractor rightController;
+        private XRRayInteractor writingController;
         public string CurrentMode => mode.ToString();
 
         public IReadOnlyList<List<Vector2>> Strokes => strokes;
@@ -36,6 +48,12 @@ namespace ARFunctionLab
         {
             marker = pen;
             inkMaterial = material;
+        }
+
+        internal void BindControllers(XRRayInteractor left, XRRayInteractor right)
+        {
+            leftController = left;
+            rightController = right;
         }
 
         private void Awake()
@@ -74,7 +92,29 @@ namespace ARFunctionLab
 
         private void LateUpdate()
         {
-            if (marker == null || !marker.IsHeld || !marker.HasTrackedGrip || marker.PenTip == null ||
+            UpdateMode();
+            if (boardPlot != null && previewRevision != Revision) boardPlot.interactable = false;
+            if (marker == null || !marker.IsHeld)
+            {
+                cursorTouching = false;
+                UpdateControllerInk();
+                return;
+            }
+            if (writingController != null)
+            {
+                writingController = null;
+                active = null;
+            }
+            if (mode == Mode.Cursor)
+            {
+                active = null;
+                cursorTouching = marker != null && marker.HasTrackedGrip && marker.PenTip != null &&
+                    ((boardFormula != null && boardFormula.TryTouch(marker.PenTip.position, !cursorTouching)) ||
+                     (formulaInput != null && formulaInput.TryTouchFormula(marker.PenTip.position, !cursorTouching)));
+                return;
+            }
+            cursorTouching = false;
+            if (!marker.HasTrackedGrip || marker.PenTip == null ||
                 !TryContact(marker.PenTip.position, out Vector2 point, out Vector3 position))
             {
                 active = null;
@@ -87,6 +127,52 @@ namespace ARFunctionLab
                 return;
             }
 
+            RecordPoint(point, position);
+        }
+
+        private void UpdateControllerInk()
+        {
+            if (writingController != null)
+            {
+                if (TryControllerPoint(writingController, out Vector2 point, out Vector3 position))
+                {
+                    RecordPoint(point, position);
+                    return;
+                }
+                writingController = null;
+            }
+
+            active = null;
+            if (!StartControllerStroke(leftController)) StartControllerStroke(rightController);
+        }
+
+        private bool StartControllerStroke(XRRayInteractor controller)
+        {
+            if (!TryControllerPoint(controller, out Vector2 point, out Vector3 position)) return false;
+            writingController = controller;
+            RecordPoint(point, position);
+            return true;
+        }
+
+        private bool TryControllerPoint(XRRayInteractor controller, out Vector2 point, out Vector3 position)
+        {
+            point = default;
+            position = default;
+            if (controller == null || !controller.isActiveAndEnabled || !controller.uiPressInput.ReadIsPerformed() ||
+                controller.hasSelection) return false;
+
+            Transform aim = controller.rayOriginTransform != null ? controller.rayOriginTransform : controller.transform;
+            GetBoardFrame(out Vector3 origin, out Vector3 x, out Vector3 y, out Vector3 normal);
+            if (!TryProjectRay(new Ray(aim.position, aim.forward), controller.maxRaycastDistance, origin,
+                x, y, normal, writableWidth, out point, out float distance)) return false;
+            if (controller.TryGetCurrentUIRaycastResult(out var ui) && ui.distance < distance) return false;
+            if (controller.TryGetCurrent3DRaycastHit(out var hit) && hit.distance < distance) return false;
+            position = aim.position + aim.forward * distance + normal * .002f;
+            return true;
+        }
+
+        private void RecordPoint(Vector2 point, Vector3 position)
+        {
             if (active == null)
             {
                 if (strokes.Count == HandwrittenFormula.MaxStrokes) return;
@@ -106,6 +192,66 @@ namespace ARFunctionLab
             current.SetPosition(active.Count - 1, transform.InverseTransformPoint(position));
             if (active.Count == 1)
                 current.SetPosition(1, transform.InverseTransformPoint(position + transform.right * 0.0003f));
+        }
+
+        internal void CreateFormulaControls(FormulaInputUI input, Camera camera)
+        {
+            if (!enabled || boardFormula != null) return;
+            formulaInput = input;
+            var overlay = new GameObject("Whiteboard equation controls", typeof(RectTransform), typeof(Canvas),
+                typeof(TrackedDeviceGraphicRaycaster));
+            var canvas = overlay.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.WorldSpace;
+            canvas.worldCamera = camera;
+            var panel = (RectTransform)overlay.transform;
+            panel.SetParent(transform, false);
+            Vector3 top = transform.TransformPoint(topLeft);
+            Vector3 x = transform.TransformPoint(bottomRight) - transform.TransformPoint(bottomLeft);
+            Vector3 up = (top - transform.TransformPoint(bottomLeft)).normalized;
+            Vector3 normal = Vector3.Cross(x, up).normalized;
+            if (Vector3.Dot(normal, transform.TransformVector(outward)) < 0f) normal = -normal;
+            panel.SetPositionAndRotation(top + x * (writableWidth * .5f) + up * .175f + normal * .08f,
+                Quaternion.LookRotation(-normal, up));
+            Vector3 scale = transform.lossyScale;
+            panel.localScale = new Vector3(.0024f / Mathf.Abs(scale.x), .0024f / Mathf.Abs(scale.y),
+                .0024f / Mathf.Abs(scale.z));
+            panel.sizeDelta = new Vector2(760, 126);
+
+            UIFactory.Panel("Whiteboard equation background", panel, 0, 0, 760, 126, UIFactory.Paper);
+            UIFactory.Label("Prefix", panel, 12, 6, 48, 58, "z =", 24, UIFactory.Ink);
+            RectTransform formula = UIFactory.Rect("Whiteboard formula preview", panel, 60, 6, 690, 58);
+            boardFormula = formula.gameObject.AddComponent<FormulaView>();
+            boardFormula.Initialize(input.Editor);
+            boardStatus = UIFactory.Label("Whiteboard recognition status", panel, 12, 78, 264, 40, "Write on the board.", 18, UIFactory.Ink);
+            UIFactory.Button("Recognize whiteboard ink", panel, 282, 78, 156, 40, "Recognize", RecognizeEquation);
+            boardPlot = UIFactory.Button("Plot whiteboard equation", panel, 446, 78, 95, 40, "Plot", PlotEquation, true);
+            boardPlot.interactable = false;
+            UIFactory.Button("Undo whiteboard stroke", panel, 549, 78, 92, 40, "Undo", UndoStroke);
+            UIFactory.Button("Clear whiteboard ink", panel, 649, 78, 92, 40, "Clear", ClearInk);
+        }
+
+        internal void RecognizeEquation()
+        {
+            if (boardPlot == null) return;
+            active = null;
+            boardPlot.interactable = false;
+            previewRevision = -1;
+            int revision = Revision;
+            boardStatus.text = "Recognizing...";
+            formulaInput.RecognizeInk(strokes, recognizer, () => this != null && revision == Revision, (previewed, message) =>
+            {
+                if (this == null) return;
+                previewRevision = previewed ? revision : -1;
+                boardPlot.interactable = previewed;
+                boardStatus.text = previewed ? (message == "" ? "Review the full equation." : message) : message;
+                if (!previewed) formulaInput.ShowError(message);
+            });
+        }
+
+        private void PlotEquation()
+        {
+            if (previewRevision != Revision) return;
+            boardStatus.text = formulaInput.TryGenerate() ? "Surface updated." : formulaInput.StatusMessage;
         }
 
         private void UpdateMode()
@@ -179,22 +325,42 @@ namespace ARFunctionLab
             return -1;
         }
 
+        private void GetBoardFrame(out Vector3 origin, out Vector3 x, out Vector3 y, out Vector3 normal)
+        {
+            origin = transform.TransformPoint(bottomLeft);
+            x = transform.TransformPoint(bottomRight) - origin;
+            y = transform.TransformPoint(topLeft) - origin;
+            normal = Vector3.Cross(x, y).normalized;
+            if (Vector3.Dot(normal, transform.TransformVector(outward)) < 0f) normal = -normal;
+        }
+
         private bool TryContact(Vector3 tip, out Vector2 point, out Vector3 position)
         {
-            Vector3 origin = transform.TransformPoint(bottomLeft);
-            Vector3 x = transform.TransformPoint(bottomRight) - origin;
-            Vector3 y = transform.TransformPoint(topLeft) - origin;
-            Vector3 normal = Vector3.Cross(x, y).normalized;
-            if (Vector3.Dot(normal, transform.TransformVector(outward)) < 0f) normal = -normal;
-            Vector3 offset = tip - origin;
-            float u = Vector3.Dot(offset, x.normalized);
-            float v = Vector3.Dot(offset, y.normalized);
-            point = new Vector2(u, v);
-            position = origin + x.normalized * u + y.normalized * v + normal * 0.002f;
+            GetBoardFrame(out Vector3 origin, out Vector3 x, out Vector3 y, out Vector3 normal);
+            point = BoardPoint(tip - origin, x, y);
+            position = origin + x.normalized * point.x + y.normalized * point.y + normal * .002f;
             float depth = active == null ? contactDepth : contactDepth * 1.35f;
-            return Mathf.Abs(Vector3.Dot(offset, normal)) <= depth &&
-                u >= 0f && v >= 0f && u <= x.magnitude * writableWidth && v <= y.magnitude;
+            return Mathf.Abs(Vector3.Dot(tip - origin, normal)) <= depth &&
+                IsWritable(point, x, y, writableWidth);
         }
+
+        public static bool TryProjectRay(Ray ray, float maxDistance, Vector3 origin, Vector3 x,
+            Vector3 y, Vector3 normal, float writableWidth, out Vector2 point, out float distance)
+        {
+            point = default;
+            distance = 0f;
+            if (Vector3.Dot(ray.direction, normal) >= -.001f ||
+                !new Plane(normal, origin).Raycast(ray, out distance) || distance > maxDistance)
+                return false;
+            point = BoardPoint(ray.GetPoint(distance) - origin, x, y);
+            return IsWritable(point, x, y, writableWidth);
+        }
+
+        private static Vector2 BoardPoint(Vector3 offset, Vector3 x, Vector3 y) =>
+            new Vector2(Vector3.Dot(offset, x.normalized), Vector3.Dot(offset, y.normalized));
+
+        private static bool IsWritable(Vector2 point, Vector3 x, Vector3 y, float width) =>
+            point.x >= 0f && point.y >= 0f && point.x <= x.magnitude * width && point.y <= y.magnitude;
 
         private LineRenderer CreateLine()
         {
