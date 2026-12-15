@@ -184,7 +184,8 @@ namespace ARFunctionLab.Tests
             CrossSectionCurve curve = Sample("x^2+y^2", settings, CrossSectionAxis.X, 0, 8);
 
             Assert.That(curve.Segments.Count, Is.EqualTo(1));
-            Assert.That(curve.Segments[0].Count, Is.EqualTo(5));
+            Assert.That(curve.Segments[0].Count, Is.EqualTo(7),
+                "The five interior samples plus two clipped boundary points are visible.");
             Assert.That(curve.ExcludedSamples, Is.EqualTo(4));
             Assert.That(curve.UndefinedSamples, Is.Zero);
             Assert.That(curve.Breaks.Count, Is.EqualTo(2), "Each clipped end is marked.");
@@ -233,6 +234,34 @@ namespace ARFunctionLab.Tests
                     Assert.That(CrossesTangentAsymptote(from, to), Is.False,
                         "A curve segment must not bridge a tan(y) asymptote.");
                 }
+            }
+        }
+
+        [Test]
+        public void CompleteTangentCutBranchesShareTheSameVisibleHeight()
+        {
+            SurfaceSettings settings = Settings();
+            settings.xMin = -10;
+            settings.xMax = 10;
+            settings.yMin = -10;
+            settings.yMax = 10;
+            settings.maximumAbsoluteHeight = 100;
+
+            CrossSectionCurve curve = Sample("tan(y)", settings, CrossSectionAxis.X, 0, 256);
+
+            Assert.That(curve.Segments.Count, Is.GreaterThan(2));
+            for (int i = 1; i < curve.Segments.Count - 1; i++)
+            {
+                List<Vector3> segment = curve.Segments[i];
+                Assert.That(segment.Count, Is.GreaterThan(1));
+                float first = GraphCoordinates.ToMath(segment[0]).z;
+                float last = GraphCoordinates.ToMath(segment[segment.Count - 1]).z;
+                Assert.That(Mathf.Abs(first), Is.EqualTo(100f).Within(MeshTolerance),
+                    "A complete tangent branch did not start at the shared display limit.");
+                Assert.That(Mathf.Abs(last), Is.EqualTo(100f).Within(MeshTolerance),
+                    "A complete tangent branch did not end at the shared display limit.");
+                Assert.That(Mathf.Sign(first), Is.Not.EqualTo(Mathf.Sign(last)),
+                    "The branch should run from one height boundary to the other.");
             }
         }
 

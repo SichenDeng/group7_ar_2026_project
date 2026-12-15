@@ -142,9 +142,9 @@ namespace ARFunctionLab
         }
 
         /// <summary>
-        /// Samples z along the cutting plane. Undefined samples and samples beyond the height limit
-        /// break the curve, matching how <see cref="SurfaceGenerator"/> drops those cells from the
-        /// mesh, and each boundary between a drawable run and a gap is recorded in
+        /// Samples the surface along the cutting plane. Undefined samples break the curve. At the
+        /// height limit, one clamped boundary point is retained so repeated unbounded branches
+        /// terminate at the same visible height. Each boundary between a drawable run and a gap is recorded in
         /// <see cref="CrossSectionCurve.Breaks"/>. Points are in Unity space via
         /// <see cref="GraphCoordinates.ToUnity"/>.
         /// </summary>
@@ -180,10 +180,11 @@ namespace ARFunctionLab
                 formula.DependentAxis, fixedAxis);
 
             int count = Mathf.Clamp(samples, MinimumSamples, MaximumSamples);
-            List<Vector3> current = null;
-            bool hasPrevious = false;
-            bool previousValid = false;
-            Vector3 previousPoint = Vector3.zero;
+            bool[] defined = new bool[count + 1];
+            bool[] visible = new bool[count + 1];
+            double[] outputs = new double[count + 1];
+            Vector3[] points = new Vector3[count + 1];
+            bool[] discontinuityBefore = new bool[count + 1];
 
             for (int i = 0; i <= count; i++)
             {
@@ -195,55 +196,79 @@ namespace ARFunctionLab
                 GraphCoordinates.SetCoordinate(ref x, ref y, ref z, freeAxis, t);
                 double output;
                 EvaluationError error;
-                bool valid = true;
                 if (!formula.TryEvaluate(x, y, z, parameters, out output, out error))
                 {
                     curve.UndefinedSamples++;
-                    valid = false;
                 }
-                else if (Math.Abs(output) > surface.maximumAbsoluteHeight)
+                else
                 {
-                    curve.ExcludedSamples++;
-                    valid = false;
-                }
-
-                if (valid) curve.ValidSamples++;
-
-                if (valid)
+                    defined[i] = true;
+                    outputs[i] = output;
+                    if (Math.Abs(output) > surface.maximumAbsoluteHeight)
+                        curve.ExcludedSamples++;
+                    else
+                    {
+                        visible[i] = true;
+                        curve.ValidSamples++;
+                    }
+                    output = Math.Max(
+                        -surface.maximumAbsoluteHeight,
+                        Math.Min(surface.maximumAbsoluteHeight, output));
                     GraphCoordinates.SetCoordinate(
                         ref x, ref y, ref z, formula.DependentAxis, output);
-                Vector3 point = valid ? GraphCoordinates.ToUnity(x, y, z) : Vector3.zero;
-                bool discontinuity = false;
-                if (hasPrevious)
-                {
-                    if (valid && !previousValid) curve.Breaks.Add(point);
-                    else if (!valid && previousValid) curve.Breaks.Add(previousPoint);
-                    else if (valid && previousValid
-                        && !DiscontinuityDetector.IsContinuous(
-                            formula, parameters, previousPoint, point, surface.maximumAbsoluteHeight))
-                    {
-                        curve.Breaks.Add(previousPoint);
-                        curve.Breaks.Add(point);
-                        curve.Discontinuities++;
-                        discontinuity = true;
-                    }
+                    points[i] = GraphCoordinates.ToUnity(x, y, z);
                 }
-                hasPrevious = true;
-                previousValid = valid;
+            }
 
-                if (!valid)
+            bool[] originalVisible = (bool[])visible.Clone();
+            for (int i = 1; i <= count; i++)
+            {
+                if (!defined[i - 1] || !defined[i]) continue;
+                if (!DiscontinuityDetector.IsContinuous(
+                    formula, parameters, points[i - 1], points[i], surface.maximumAbsoluteHeight))
                 {
-                    current = null;
-                    continue;
+                    SnapToHeightLimit(
+                        ref points[i - 1], outputs[i - 1], formula.DependentAxis,
+                        surface.maximumAbsoluteHeight);
+                    SnapToHeightLimit(
+                        ref points[i], outputs[i], formula.DependentAxis,
+                        surface.maximumAbsoluteHeight);
+                    visible[i - 1] = true;
+                    visible[i] = true;
+                    discontinuityBefore[i] = true;
+                    curve.Discontinuities++;
                 }
-                if (discontinuity) current = null;
-                previousPoint = point;
+                else if (originalVisible[i - 1] != originalVisible[i])
+                {
+                    // Keep one clamped point at a continuous height-limit crossing.
+                    if (!originalVisible[i - 1]) visible[i - 1] = true;
+                    if (!originalVisible[i]) visible[i] = true;
+                }
+            }
+
+            List<Vector3> current = null;
+            for (int i = 0; i <= count; i++)
+            {
+                bool previousVisible = i > 0 && visible[i - 1];
+                if (discontinuityBefore[i])
+                {
+                    if (previousVisible) curve.Breaks.Add(points[i - 1]);
+                    curve.Breaks.Add(points[i]);
+                    current = null;
+                }
+                else if (i > 0 && previousVisible != visible[i])
+                {
+                    curve.Breaks.Add(previousVisible ? points[i - 1] : points[i]);
+                    if (!visible[i]) current = null;
+                }
+
+                if (!visible[i]) continue;
                 if (current == null)
                 {
                     current = new List<Vector3>();
                     curve.Segments.Add(current);
                 }
-                current.Add(point);
+                current.Add(points[i]);
             }
 
             // A lone point cannot be drawn as a line, but its break marker is still reported.
@@ -252,6 +277,22 @@ namespace ARFunctionLab
                 if (curve.Segments[i].Count < 2) curve.Segments.RemoveAt(i);
             }
             return curve;
+        }
+
+        private static void SnapToHeightLimit(
+            ref Vector3 point,
+            double output,
+            SurfaceAxis dependentAxis,
+            double maximumAbsoluteHeight)
+        {
+            Vector3 math = GraphCoordinates.ToMath(point);
+            double x = math.x;
+            double y = math.y;
+            double z = math.z;
+            GraphCoordinates.SetCoordinate(
+                ref x, ref y, ref z, dependentAxis,
+                output < 0 ? -maximumAbsoluteHeight : maximumAbsoluteHeight);
+            point = GraphCoordinates.ToUnity(x, y, z);
         }
     }
 }
