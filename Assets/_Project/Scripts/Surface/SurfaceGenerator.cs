@@ -28,7 +28,9 @@ namespace ARFunctionLab
             int size = settings.cells + 1;
             int count = size * size;
             Vector3[] samples = new Vector3[count];
+            bool[] defined = new bool[count];
             bool[] valid = new bool[count];
+            double[] outputs = new double[count];
             int[] vertexMap = new int[count];
             int undefined = 0;
             int excluded = 0;
@@ -58,12 +60,21 @@ namespace ARFunctionLab
                     double output;
                     EvaluationError error;
                     if (!formula.TryEvaluate(x, y, z, parameters, out output, out error)) { undefined++; continue; }
-                    if (Math.Abs(output) > settings.maximumAbsoluteHeight) { excluded++; continue; }
-                    GraphCoordinates.SetCoordinate(ref x, ref y, ref z, formula.DependentAxis, output);
+                    defined[index] = true;
+                    outputs[index] = output;
+                    if (Math.Abs(output) > settings.maximumAbsoluteHeight) excluded++;
+                    else valid[index] = true;
+                    double displayed = Math.Max(
+                        -settings.maximumAbsoluteHeight,
+                        Math.Min(settings.maximumAbsoluteHeight, output));
+                    GraphCoordinates.SetCoordinate(ref x, ref y, ref z, formula.DependentAxis, displayed);
                     samples[index] = GraphCoordinates.ToUnity(x, y, z);
-                    valid[index] = true;
                 }
             }
+            Vector3[] continuitySamples = (Vector3[])samples.Clone();
+            ExtendToHeightLimit(
+                size, defined, valid, outputs, samples, formula, parameters,
+                settings.maximumAbsoluteHeight);
             List<Vector3> vertices = new List<Vector3>(count);
             List<Vector2> uv = new List<Vector2>(count);
             List<int> triangles = new List<int>(settings.cells * settings.cells * 6);
@@ -75,9 +86,9 @@ namespace ARFunctionLab
                     int b = a + 1;
                     int c = a + size;
                     int d = c + 1;
-                    if (AddTriangle(a, c, b, valid, samples, vertexMap, vertices, uv, triangles, size,
+                    if (AddTriangle(a, c, b, valid, samples, continuitySamples, vertexMap, vertices, uv, triangles, size,
                         formula, parameters, settings.maximumAbsoluteHeight)) discontinuities++;
-                    if (AddTriangle(b, c, d, valid, samples, vertexMap, vertices, uv, triangles, size,
+                    if (AddTriangle(b, c, d, valid, samples, continuitySamples, vertexMap, vertices, uv, triangles, size,
                         formula, parameters, settings.maximumAbsoluteHeight)) discontinuities++;
                 }
             }
@@ -109,12 +120,94 @@ namespace ARFunctionLab
             return true;
         }
 
+        /// <summary>
+        /// A uniform grid almost never lands equally close to every vertical asymptote. Without a
+        /// boundary sample, repeated branches such as tan(x) therefore appear to have unrelated
+        /// heights. Continuous edges get one clipped boundary vertex, while both sides of a
+        /// discontinuous edge are snapped to the same display limit. The discontinuity check in
+        /// AddTriangle still prevents those two sides from being joined.
+        /// </summary>
+        private static void ExtendToHeightLimit(
+            int size,
+            bool[] defined,
+            bool[] valid,
+            double[] outputs,
+            Vector3[] samples,
+            ParsedFormula formula,
+            IDictionary<string, double> parameters,
+            double maximumAbsoluteHeight)
+        {
+            bool[] originalValid = (bool[])valid.Clone();
+            for (int j = 0; j < size; j++)
+            {
+                for (int i = 0; i < size; i++)
+                {
+                    int index = j * size + i;
+                    if (i + 1 < size)
+                        ExtendEdge(
+                            index, index + 1, defined, originalValid, valid, outputs, samples,
+                            formula, parameters, maximumAbsoluteHeight);
+                    if (j + 1 < size)
+                        ExtendEdge(
+                            index, index + size, defined, originalValid, valid, outputs, samples,
+                            formula, parameters, maximumAbsoluteHeight);
+                }
+            }
+        }
+
+        private static void ExtendEdge(
+            int a,
+            int b,
+            bool[] defined,
+            bool[] originalValid,
+            bool[] valid,
+            double[] outputs,
+            Vector3[] samples,
+            ParsedFormula formula,
+            IDictionary<string, double> parameters,
+            double maximumAbsoluteHeight)
+        {
+            if (!defined[a] || !defined[b]) return;
+            bool continuous = DiscontinuityDetector.IsContinuous(
+                formula, parameters, samples[a], samples[b], maximumAbsoluteHeight);
+            if (!continuous)
+            {
+                SnapToHeightLimit(a, valid, outputs, samples, formula.DependentAxis, maximumAbsoluteHeight);
+                SnapToHeightLimit(b, valid, outputs, samples, formula.DependentAxis, maximumAbsoluteHeight);
+                return;
+            }
+
+            // Add only the first out-of-range row next to visible geometry. This closes the mesh
+            // at the height boundary without creating a flat cap over the omitted region.
+            if (originalValid[a] && !originalValid[b]) valid[b] = true;
+            if (!originalValid[a] && originalValid[b]) valid[a] = true;
+        }
+
+        private static void SnapToHeightLimit(
+            int index,
+            bool[] valid,
+            double[] outputs,
+            Vector3[] samples,
+            SurfaceAxis dependentAxis,
+            double maximumAbsoluteHeight)
+        {
+            valid[index] = true;
+            Vector3 math = GraphCoordinates.ToMath(samples[index]);
+            double x = math.x;
+            double y = math.y;
+            double z = math.z;
+            double boundary = outputs[index] < 0 ? -maximumAbsoluteHeight : maximumAbsoluteHeight;
+            GraphCoordinates.SetCoordinate(ref x, ref y, ref z, dependentAxis, boundary);
+            samples[index] = GraphCoordinates.ToUnity(x, y, z);
+        }
+
         private bool AddTriangle(
             int a,
             int b,
             int c,
             bool[] valid,
             Vector3[] samples,
+            Vector3[] continuitySamples,
             int[] map,
             List<Vector3> vertices,
             List<Vector2> uv,
@@ -125,9 +218,9 @@ namespace ARFunctionLab
             double maximumAbsoluteHeight)
         {
             if (!valid[a] || !valid[b] || !valid[c]) return false;
-            if (!DiscontinuityDetector.IsContinuous(formula, parameters, samples[a], samples[b], maximumAbsoluteHeight)
-                || !DiscontinuityDetector.IsContinuous(formula, parameters, samples[b], samples[c], maximumAbsoluteHeight)
-                || !DiscontinuityDetector.IsContinuous(formula, parameters, samples[c], samples[a], maximumAbsoluteHeight))
+            if (!DiscontinuityDetector.IsContinuous(formula, parameters, continuitySamples[a], continuitySamples[b], maximumAbsoluteHeight)
+                || !DiscontinuityDetector.IsContinuous(formula, parameters, continuitySamples[b], continuitySamples[c], maximumAbsoluteHeight)
+                || !DiscontinuityDetector.IsContinuous(formula, parameters, continuitySamples[c], continuitySamples[a], maximumAbsoluteHeight))
                 return true;
             AddVertex(a, samples, map, vertices, uv, triangles, size);
             AddVertex(b, samples, map, vertices, uv, triangles, size);

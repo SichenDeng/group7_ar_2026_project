@@ -108,6 +108,45 @@ namespace ARFunctionLab.Tests
             }
         }
 
+        [Test]
+        public void EveryCompleteTangentBranchReachesTheSameHeightLimit()
+        {
+            SurfaceSettings settings = ValidSettings(cells: 128);
+            settings.xMin = -10;
+            settings.xMax = 10;
+            settings.yMin = -1;
+            settings.yMax = 1;
+            settings.maximumAbsoluteHeight = 100;
+
+            SurfaceResult result = Generate("tan(x)", settings);
+            try
+            {
+                Vector3[] vertices = result.Mesh.vertices;
+                for (int branch = -2; branch <= 2; branch++)
+                {
+                    double minimumX = branch * System.Math.PI - System.Math.PI * 0.5;
+                    double maximumX = branch * System.Math.PI + System.Math.PI * 0.5;
+                    float minimumZ = float.PositiveInfinity;
+                    float maximumZ = float.NegativeInfinity;
+                    foreach (Vector3 vertex in vertices)
+                    {
+                        Vector3 point = GraphCoordinates.ToMath(vertex);
+                        if (point.x <= minimumX || point.x >= maximumX) continue;
+                        minimumZ = Mathf.Min(minimumZ, point.z);
+                        maximumZ = Mathf.Max(maximumZ, point.z);
+                    }
+                    Assert.That(minimumZ, Is.EqualTo(-100f).Within(MeshTolerance),
+                        "A complete tan(x) branch did not reach the lower display limit.");
+                    Assert.That(maximumZ, Is.EqualTo(100f).Within(MeshTolerance),
+                        "A complete tan(x) branch did not reach the upper display limit.");
+                }
+            }
+            finally
+            {
+                Object.DestroyImmediate(result.Mesh);
+            }
+        }
+
         [TestCase("z = x + 2*y", SurfaceAxis.Z)]
         [TestCase("y = x + 2*z", SurfaceAxis.Y)]
         [TestCase("x = y + 2*z", SurfaceAxis.X)]
