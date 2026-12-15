@@ -29,7 +29,12 @@ namespace ARFunctionLab
         public ExpressionNode Left;
         public ExpressionNode Right;
 
-        public EvaluationError Evaluate(double x, double y, IDictionary<string, double> parameters, out double result)
+        public EvaluationError Evaluate(
+            double x,
+            double y,
+            double z,
+            IDictionary<string, double> parameters,
+            out double result)
         {
             result = 0;
             if (Kind == ExpressionKind.Number) { result = Number; return EvaluationError.None; }
@@ -37,16 +42,17 @@ namespace ARFunctionLab
             {
                 if (Name == "x") result = x;
                 else if (Name == "y") result = y;
+                else if (Name == "z") result = z;
                 else if (parameters == null || !parameters.TryGetValue(Name, out result)) return EvaluationError.MissingParameter;
                 return FunctionCatalog.IsFinite(result) ? EvaluationError.None : EvaluationError.NonFinite;
             }
             double a;
             double b = 0;
-            EvaluationError error = Left.Evaluate(x, y, parameters, out a);
+            EvaluationError error = Left.Evaluate(x, y, z, parameters, out a);
             if (error != EvaluationError.None) return error;
             if (Right != null)
             {
-                error = Right.Evaluate(x, y, parameters, out b);
+                error = Right.Evaluate(x, y, z, parameters, out b);
                 if (error != EvaluationError.None) return error;
             }
             if (Kind == ExpressionKind.Function) return FunctionCatalog.Evaluate(Name, a, b, out result);
@@ -76,12 +82,18 @@ namespace ARFunctionLab
         private readonly ExpressionNode root;
         public string Source { get; private set; }
         public string[] ParameterNames { get; private set; }
+        public SurfaceAxis DependentAxis { get; private set; }
 
-        internal ParsedFormula(string source, ExpressionNode expression, string[] parameters)
+        internal ParsedFormula(
+            string source,
+            ExpressionNode expression,
+            string[] parameters,
+            SurfaceAxis dependentAxis)
         {
             Source = source;
             root = expression;
             ParameterNames = parameters;
+            DependentAxis = dependentAxis;
         }
 
         public bool ValidateParameters(IDictionary<string, double> parameters, out string message)
@@ -106,7 +118,18 @@ namespace ARFunctionLab
 
         public bool TryEvaluate(double x, double y, IDictionary<string, double> parameters, out double value, out EvaluationError error)
         {
-            error = root.Evaluate(x, y, parameters, out value);
+            return TryEvaluate(x, y, 0, parameters, out value, out error);
+        }
+
+        public bool TryEvaluate(
+            double x,
+            double y,
+            double z,
+            IDictionary<string, double> parameters,
+            out double value,
+            out EvaluationError error)
+        {
+            error = root.Evaluate(x, y, z, parameters, out value);
             return error == EvaluationError.None;
         }
     }

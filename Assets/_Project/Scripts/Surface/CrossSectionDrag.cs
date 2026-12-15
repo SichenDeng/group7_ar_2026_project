@@ -14,13 +14,17 @@ namespace ARFunctionLab
         /// <summary>Unit direction the plane slides along. Math y is Unity z.</summary>
         public static Vector3 SlideDirection(CrossSectionAxis axis)
         {
-            return axis == CrossSectionAxis.X ? Vector3.right : Vector3.forward;
+            if (axis == CrossSectionAxis.X) return Vector3.right;
+            if (axis == CrossSectionAxis.Y) return Vector3.forward;
+            return Vector3.up;
         }
 
         /// <summary>The component of a local point along the slide axis.</summary>
         public static float Coordinate(Vector3 localPoint, CrossSectionAxis axis)
         {
-            return axis == CrossSectionAxis.X ? localPoint.x : localPoint.z;
+            if (axis == CrossSectionAxis.X) return localPoint.x;
+            if (axis == CrossSectionAxis.Y) return localPoint.z;
+            return localPoint.y;
         }
 
         /// <summary>

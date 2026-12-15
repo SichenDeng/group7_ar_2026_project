@@ -13,6 +13,8 @@ namespace ARFunctionLab.Tests
             Assert.That(CrossSectionDrag.SlideDirection(CrossSectionAxis.X), Is.EqualTo(Vector3.right));
             Assert.That(CrossSectionDrag.SlideDirection(CrossSectionAxis.Y), Is.EqualTo(Vector3.forward),
                 "Math y is Unity z.");
+            Assert.That(CrossSectionDrag.SlideDirection(CrossSectionAxis.Z), Is.EqualTo(Vector3.up),
+                "Math z is Unity y.");
         }
 
         [Test]
@@ -33,6 +35,17 @@ namespace ARFunctionLab.Tests
 
             Assert.That(resolved, Is.True);
             Assert.That(value, Is.EqualTo(-2.0).Within(Tolerance));
+        }
+
+        [Test]
+        public void AxisZResolvesAlongLocalY()
+        {
+            bool resolved = CrossSectionDrag.TryResolve(
+                new Vector3(0, 3, -5), Vector3.forward, Vector3.zero,
+                CrossSectionAxis.Z, out double value);
+
+            Assert.That(resolved, Is.True);
+            Assert.That(value, Is.EqualTo(3.0).Within(Tolerance));
         }
 
         [Test]

@@ -24,6 +24,28 @@ namespace ARFunctionLab.Tests
             Assert.That(unityPoint, Is.EqualTo(new Vector3(2f, 5f, 3f)));
         }
 
+        [TestCase(SurfaceAxis.X, 4.0)]
+        [TestCase(SurfaceAxis.Y, 5.0)]
+        [TestCase(SurfaceAxis.Z, 6.0)]
+        public void CoordinateReadsTheRequestedMathAxis(SurfaceAxis axis, double expected)
+        {
+            Vector3 mathPoint = new Vector3(4, 5, 6);
+
+            Assert.That(GraphCoordinates.Coordinate(mathPoint, axis), Is.EqualTo(expected));
+        }
+
+        [TestCase(SurfaceAxis.X, SurfaceAxis.Y, SurfaceAxis.Z)]
+        [TestCase(SurfaceAxis.Y, SurfaceAxis.X, SurfaceAxis.Z)]
+        [TestCase(SurfaceAxis.Z, SurfaceAxis.X, SurfaceAxis.Y)]
+        public void IndependentAxesExcludeTheDependentAxis(
+            SurfaceAxis dependent, SurfaceAxis expectedFirst, SurfaceAxis expectedSecond)
+        {
+            GraphCoordinates.IndependentAxes(dependent, out SurfaceAxis first, out SurfaceAxis second);
+
+            Assert.That(first, Is.EqualTo(expectedFirst));
+            Assert.That(second, Is.EqualTo(expectedSecond));
+        }
+
         [Test]
         public void SpatialLabelsStayUprightWhenHeadIsTilted()
         {

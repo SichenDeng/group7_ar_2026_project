@@ -21,6 +21,8 @@ namespace ARFunctionLab
         public double xMax = 10;
         public double yMin = -10;
         public double yMax = 10;
+        public double zMin = -10;
+        public double zMax = 10;
         public int cells = 128;
         public double maximumAbsoluteHeight = 100;
         public List<FormulaParameter> parameters = new List<FormulaParameter>();
@@ -113,16 +115,36 @@ namespace ARFunctionLab
         public bool Validate(out string message)
         {
             message = "";
-            if (!FunctionCatalog.IsFinite(xMin) || !FunctionCatalog.IsFinite(xMax) || !FunctionCatalog.IsFinite(yMin) || !FunctionCatalog.IsFinite(yMax) || xMin >= xMax || yMin >= yMax)
+            if (!FunctionCatalog.IsFinite(xMin) || !FunctionCatalog.IsFinite(xMax)
+                || !FunctionCatalog.IsFinite(yMin) || !FunctionCatalog.IsFinite(yMax)
+                || !FunctionCatalog.IsFinite(zMin) || !FunctionCatalog.IsFinite(zMax)
+                || xMin >= xMax || yMin >= yMax || zMin >= zMax)
                 message = "Each domain minimum must be smaller than its maximum.";
-            else if (Math.Abs(xMin) > 10000 || Math.Abs(xMax) > 10000 || Math.Abs(yMin) > 10000 || Math.Abs(yMax) > 10000)
+            else if (Math.Abs(xMin) > 10000 || Math.Abs(xMax) > 10000
+                || Math.Abs(yMin) > 10000 || Math.Abs(yMax) > 10000
+                || Math.Abs(zMin) > 10000 || Math.Abs(zMax) > 10000)
                 message = "Domain limits must be within -10000 and 10000.";
-            else if ((float)xMin >= (float)xMax || (float)yMin >= (float)yMax)
+            else if ((float)xMin >= (float)xMax || (float)yMin >= (float)yMax
+                || (float)zMin >= (float)zMax)
                 message = "This range is too narrow to display at these coordinates.";
             else if (cells < 2 || cells > 256) message = "Resolution must be between 2 and 256 cells.";
             else if (!FunctionCatalog.IsFinite(maximumAbsoluteHeight) || maximumAbsoluteHeight <= 0 || maximumAbsoluteHeight > 1000000)
                 message = "Height limit must be greater than zero and at most 1000000.";
             return message == "";
+        }
+
+        public void GetDomain(SurfaceAxis axis, out double min, out double max)
+        {
+            if (axis == SurfaceAxis.X) { min = xMin; max = xMax; }
+            else if (axis == SurfaceAxis.Y) { min = yMin; max = yMax; }
+            else { min = zMin; max = zMax; }
+        }
+
+        public void SetDomain(SurfaceAxis axis, double min, double max)
+        {
+            if (axis == SurfaceAxis.X) { xMin = min; xMax = max; }
+            else if (axis == SurfaceAxis.Y) { yMin = min; yMax = max; }
+            else { zMin = min; zMax = max; }
         }
     }
 }

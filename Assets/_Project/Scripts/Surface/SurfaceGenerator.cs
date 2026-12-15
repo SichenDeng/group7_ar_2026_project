@@ -33,18 +33,33 @@ namespace ARFunctionLab
             int undefined = 0;
             int excluded = 0;
             int discontinuities = 0;
+            SurfaceAxis firstAxis;
+            SurfaceAxis secondAxis;
+            GraphCoordinates.IndependentAxes(formula.DependentAxis, out firstAxis, out secondAxis);
+            double firstMin;
+            double firstMax;
+            double secondMin;
+            double secondMax;
+            settings.GetDomain(firstAxis, out firstMin, out firstMax);
+            settings.GetDomain(secondAxis, out secondMin, out secondMax);
             for (int j = 0; j < size; j++)
             {
-                double y = settings.yMin + (settings.yMax - settings.yMin) * j / settings.cells;
+                double second = secondMin + (secondMax - secondMin) * j / settings.cells;
                 for (int i = 0; i < size; i++)
                 {
                     int index = j * size + i;
                     vertexMap[index] = -1;
-                    double x = settings.xMin + (settings.xMax - settings.xMin) * i / settings.cells;
-                    double z;
+                    double first = firstMin + (firstMax - firstMin) * i / settings.cells;
+                    double x = 0;
+                    double y = 0;
+                    double z = 0;
+                    GraphCoordinates.SetCoordinate(ref x, ref y, ref z, firstAxis, first);
+                    GraphCoordinates.SetCoordinate(ref x, ref y, ref z, secondAxis, second);
+                    double output;
                     EvaluationError error;
-                    if (!formula.TryEvaluate(x, y, parameters, out z, out error)) { undefined++; continue; }
-                    if (Math.Abs(z) > settings.maximumAbsoluteHeight) { excluded++; continue; }
+                    if (!formula.TryEvaluate(x, y, z, parameters, out output, out error)) { undefined++; continue; }
+                    if (Math.Abs(output) > settings.maximumAbsoluteHeight) { excluded++; continue; }
+                    GraphCoordinates.SetCoordinate(ref x, ref y, ref z, formula.DependentAxis, output);
                     samples[index] = GraphCoordinates.ToUnity(x, y, z);
                     valid[index] = true;
                 }

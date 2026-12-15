@@ -21,6 +21,7 @@ namespace ARFunctionLab
         private int position;
         private int depth;
         private FormulaError failure;
+        private SurfaceAxis dependentAxis;
 
         public static bool IsParameterName(string name)
         {
@@ -35,6 +36,7 @@ namespace ARFunctionLab
             usedParameters.Clear();
             position = 0;
             depth = 0;
+            dependentAxis = SurfaceAxis.Z;
             parameters = new HashSet<string>();
             if (parameterNames != null)
             {
@@ -67,9 +69,10 @@ namespace ARFunctionLab
                 {
                     if (!char.IsWhiteSpace(source[i])) prefix += source[i];
                 }
-                if (prefix != "z" && prefix != "f(x,y)")
+                if (!TryReadPrefix(prefix, out dependentAxis))
                 {
-                    error = new FormulaError("Use z = expression or f(x,y) = expression.", 0, equals);
+                    error = new FormulaError(
+                        "Use z = f(x,y), y = f(x,z), or x = f(y,z).", 0, equals);
                     return false;
                 }
                 offset = equals + 1;
@@ -80,8 +83,17 @@ namespace ARFunctionLab
             if (failure == null && Current.Text != "") Fail("Unexpected token: " + Current.Text, Current);
             error = failure;
             if (failure != null) return false;
-            formula = new ParsedFormula(source, root, usedParameters.ToArray());
+            formula = new ParsedFormula(source, root, usedParameters.ToArray(), dependentAxis);
             return true;
+        }
+
+        private static bool TryReadPrefix(string prefix, out SurfaceAxis axis)
+        {
+            axis = SurfaceAxis.Z;
+            if (prefix == "z" || prefix == "f(x,y)") return true;
+            if (prefix == "y" || prefix == "f(x,z)") { axis = SurfaceAxis.Y; return true; }
+            if (prefix == "x" || prefix == "f(y,z)") { axis = SurfaceAxis.X; return true; }
+            return false;
         }
 
         private bool Tokenize(string source, int offset)
@@ -132,7 +144,8 @@ namespace ARFunctionLab
                         for (int k = start; k < i; k++)
                         {
                             string variable = source[k].ToString();
-                            if (variable != "x" && variable != "y" && variable != "e" && !parameters.Contains(variable))
+                            if (variable != "x" && variable != "y" && variable != "z"
+                                && variable != "e" && !parameters.Contains(variable))
                             {
                                 failure = new FormulaError("Unknown name: " + source.Substring(start, i - start), start, i - start);
                                 return false;
@@ -162,7 +175,9 @@ namespace ARFunctionLab
 
         private bool IsValue(Token token)
         {
-            return token.IsNumber || token.Text == "pi" || token.Text == "e" || token.Text == "x" || token.Text == "y" || parameters.Contains(token.Text);
+            return token.IsNumber || token.Text == "pi" || token.Text == "e"
+                || token.Text == "x" || token.Text == "y" || token.Text == "z"
+                || parameters.Contains(token.Text);
         }
 
         private void InsertMultiplication()
@@ -272,8 +287,16 @@ namespace ARFunctionLab
                 position++;
                 return new ExpressionNode { Kind = ExpressionKind.Number, Number = token.Text == "pi" ? Math.PI : Math.E };
             }
-            if (token.Text == "x" || token.Text == "y" || parameters.Contains(token.Text))
+            if (token.Text == "x" || token.Text == "y" || token.Text == "z" || parameters.Contains(token.Text))
             {
+                if (token.Text.Length == 1
+                    && token.Text[0] == GraphCoordinates.Symbol(dependentAxis))
+                {
+                    Fail(
+                        "The right side cannot use the dependent variable " + token.Text + ".",
+                        token);
+                    return null;
+                }
                 position++;
                 if (parameters.Contains(token.Text) && !usedParameters.Contains(token.Text)) usedParameters.Add(token.Text);
                 return new ExpressionNode { Kind = ExpressionKind.Variable, Name = token.Text };

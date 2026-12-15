@@ -17,6 +17,8 @@ namespace ARFunctionLab.Tests
         [TestCase("x+y", "z = x+y")]
         [TestCase("z = x^2+y^2", "z = x^2+y^2")]
         [TestCase("f(x,y) = sin(x)", "z = sin(x)")]
+        [TestCase("y = x^2+z^2", "y = x^2+z^2")]
+        [TestCase("x = sin(y)+z", "x = sin(y)+z")]
         public void SurfaceEquationUsesOnlyTheExpression(string source, string expected)
         {
             ParsedFormula formula = Parse(source);
@@ -26,6 +28,7 @@ namespace ARFunctionLab.Tests
 
         [TestCase(CrossSectionAxis.X, 2, "Cut: x = 2")]
         [TestCase(CrossSectionAxis.Y, -1.5, "Cut: y = -1.5")]
+        [TestCase(CrossSectionAxis.Z, 0.25, "Cut: z = 0.25")]
         public void GraphCardUsesACompactCutLabel(CrossSectionAxis axis, double value, string expected)
         {
             Assert.That(CrossSectionEquation.FormatCutLabel(axis, value), Is.EqualTo(expected));
@@ -59,6 +62,16 @@ namespace ARFunctionLab.Tests
             string equation = CrossSectionEquation.Format(formula, CrossSectionAxis.X, 3);
 
             Assert.That(equation, Is.EqualTo("x = 3   →   z = 2(3)+y"));
+        }
+
+        [Test]
+        public void SidewaysSurfaceDisplaysItsActualOutputAxis()
+        {
+            ParsedFormula formula = Parse("y = x^2+z^2");
+
+            string equation = CrossSectionEquation.Format(formula, CrossSectionAxis.Z, -2);
+
+            Assert.That(equation, Is.EqualTo("z = -2   →   y = x^2+(-2)^2"));
         }
 
         private static ParsedFormula Parse(string source)

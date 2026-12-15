@@ -79,7 +79,7 @@ namespace ARFunctionLab
 
         private void Refresh()
         {
-            display.Build(plotter.settings, plotter.LastResult.Mesh.bounds);
+            display.Build(plotter.settings, plotter.CurrentFormula, plotter.LastResult.Mesh.bounds);
             RefreshCrossSection();
             content.localPosition = -display.LocalBounds.center;
             if (quest || fixedRoomView)

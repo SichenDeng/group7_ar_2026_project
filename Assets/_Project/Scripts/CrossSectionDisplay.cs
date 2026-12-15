@@ -64,9 +64,9 @@ namespace ARFunctionLab
             if (curve.OutsideDomain) return;
 
             float span = Mathf.Max(
-                (float)(surface.xMax - surface.xMin),
-                (float)(surface.yMax - surface.yMin));
-            UpdatePlaneAndHandle(surface, cross, surfaceBounds, span);
+                0.1f, Mathf.Max(surfaceBounds.size.x, Mathf.Max(surfaceBounds.size.y, surfaceBounds.size.z)));
+            UpdatePlaneAndHandle(surface, formula, cross, surfaceBounds, span);
+            Vector3 breakDirection = GraphCoordinates.AxisVector(formula.DependentAxis);
 
             for (int i = 0; i < curve.Segments.Count; i++)
             {
@@ -88,8 +88,8 @@ namespace ARFunctionLab
                 LineRenderer line = Take(breakPool, i, "Break ");
                 float half = span * 0.035f;
                 line.positionCount = 2;
-                line.SetPosition(0, curve.Breaks[i] + Vector3.down * half);
-                line.SetPosition(1, curve.Breaks[i] + Vector3.up * half);
+                line.SetPosition(0, curve.Breaks[i] - breakDirection * half);
+                line.SetPosition(1, curve.Breaks[i] + breakDirection * half);
                 float width = span * 0.004f;
                 line.startWidth = width;
                 line.endWidth = width;
@@ -138,42 +138,31 @@ namespace ARFunctionLab
             return mesh;
         }
 
-        /// <summary>Matches the z extent GraphDisplay uses for the vertical axis.</summary>
-        private static void HeightRange(Bounds surfaceBounds, float span, out float zMin, out float zMax)
-        {
-            zMin = Mathf.Min(0, surfaceBounds.min.y) - span * 0.04f;
-            zMax = Mathf.Max(0, surfaceBounds.max.y) + span * 0.08f;
-        }
-
         private void UpdatePlaneAndHandle(
-            SurfaceSettings surface, CrossSectionSettings cross, Bounds surfaceBounds, float span)
+            SurfaceSettings surface,
+            ParsedFormula formula,
+            CrossSectionSettings cross,
+            Bounds surfaceBounds,
+            float span)
         {
-            float zMin;
-            float zMax;
-            HeightRange(surfaceBounds, span, out zMin, out zMax);
-            bool alongX = cross.axis == CrossSectionAxis.X;
-            float freeMin = (float)(alongX ? surface.yMin : surface.xMin);
-            float freeMax = (float)(alongX ? surface.yMax : surface.xMax);
+            SurfaceAxis fixedAxis = CrossSectionSettings.ToSurfaceAxis(cross.axis);
+            SurfaceAxis widthAxis;
+            SurfaceAxis heightAxis;
+            OtherPlaneAxes(fixedAxis, out widthAxis, out heightAxis);
+            float widthMin;
+            float widthMax;
+            float heightMin;
+            float heightMax;
+            DisplayRange(surface, formula, surfaceBounds, widthAxis, span, out widthMin, out widthMax);
+            DisplayRange(surface, formula, surfaceBounds, heightAxis, span, out heightMin, out heightMax);
             float fixedValue = (float)cross.value;
-            float middle = (freeMin + freeMax) * 0.5f;
+            float widthMiddle = (widthMin + widthMax) * 0.5f;
 
             Vector3[] corners = new Vector3[4];
-            if (alongX)
-            {
-                // Plane x = value: spans math y (Unity z) and height (Unity y).
-                corners[0] = new Vector3(fixedValue, zMin, freeMin);
-                corners[1] = new Vector3(fixedValue, zMax, freeMin);
-                corners[2] = new Vector3(fixedValue, zMax, freeMax);
-                corners[3] = new Vector3(fixedValue, zMin, freeMax);
-            }
-            else
-            {
-                // Plane y = value: spans math x (Unity x) and height (Unity y).
-                corners[0] = new Vector3(freeMin, zMin, fixedValue);
-                corners[1] = new Vector3(freeMin, zMax, fixedValue);
-                corners[2] = new Vector3(freeMax, zMax, fixedValue);
-                corners[3] = new Vector3(freeMax, zMin, fixedValue);
-            }
+            corners[0] = Point(fixedAxis, fixedValue, widthAxis, widthMin, heightAxis, heightMin);
+            corners[1] = Point(fixedAxis, fixedValue, widthAxis, widthMin, heightAxis, heightMax);
+            corners[2] = Point(fixedAxis, fixedValue, widthAxis, widthMax, heightAxis, heightMax);
+            corners[3] = Point(fixedAxis, fixedValue, widthAxis, widthMax, heightAxis, heightMin);
             planeMesh.vertices = corners;
             planeMesh.RecalculateBounds();
             // A MeshCollider only re-reads its mesh when the reference is reassigned.
@@ -183,33 +172,91 @@ namespace ARFunctionLab
             float wide = span * 0.07f;
             float tall = span * 0.035f;
             float thick = span * 0.025f;
-            Vector3 centre = alongX
-                ? new Vector3(fixedValue, zMax, middle)
-                : new Vector3(middle, zMax, fixedValue);
+            Vector3 centre = Point(
+                fixedAxis, fixedValue, widthAxis, widthMiddle, heightAxis, heightMax);
+            Vector3 width = GraphCoordinates.AxisVector(widthAxis) * wide;
+            Vector3 height = GraphCoordinates.AxisVector(heightAxis) * tall;
 
             Vector3[] tab = new Vector3[4];
-            if (alongX)
-            {
-                tab[0] = centre + new Vector3(0, -tall, -wide);
-                tab[1] = centre + new Vector3(0, tall, -wide);
-                tab[2] = centre + new Vector3(0, tall, wide);
-                tab[3] = centre + new Vector3(0, -tall, wide);
-            }
-            else
-            {
-                tab[0] = centre + new Vector3(-wide, -tall, 0);
-                tab[1] = centre + new Vector3(-wide, tall, 0);
-                tab[2] = centre + new Vector3(wide, tall, 0);
-                tab[3] = centre + new Vector3(wide, -tall, 0);
-            }
+            tab[0] = centre - width - height;
+            tab[1] = centre - width + height;
+            tab[2] = centre + width + height;
+            tab[3] = centre + width - height;
             handleMesh.vertices = tab;
             handleMesh.RecalculateBounds();
 
             HandleCentre = centre;
             handleBoxCollider.center = centre;
-            handleBoxCollider.size = alongX
-                ? new Vector3(thick, tall * 2, wide * 2)
-                : new Vector3(wide * 2, tall * 2, thick);
+            handleBoxCollider.size = Abs(GraphCoordinates.AxisVector(fixedAxis)) * thick
+                + Abs(GraphCoordinates.AxisVector(widthAxis)) * (wide * 2)
+                + Abs(GraphCoordinates.AxisVector(heightAxis)) * (tall * 2);
+        }
+
+        private static void OtherPlaneAxes(
+            SurfaceAxis fixedAxis, out SurfaceAxis widthAxis, out SurfaceAxis heightAxis)
+        {
+            if (fixedAxis == SurfaceAxis.X)
+            {
+                widthAxis = SurfaceAxis.Y;
+                heightAxis = SurfaceAxis.Z;
+            }
+            else if (fixedAxis == SurfaceAxis.Y)
+            {
+                widthAxis = SurfaceAxis.X;
+                heightAxis = SurfaceAxis.Z;
+            }
+            else
+            {
+                widthAxis = SurfaceAxis.X;
+                heightAxis = SurfaceAxis.Y;
+            }
+        }
+
+        private static void DisplayRange(
+            SurfaceSettings surface,
+            ParsedFormula formula,
+            Bounds bounds,
+            SurfaceAxis axis,
+            float span,
+            out float min,
+            out float max)
+        {
+            if (axis != formula.DependentAxis)
+            {
+                double domainMin;
+                double domainMax;
+                surface.GetDomain(axis, out domainMin, out domainMax);
+                min = (float)domainMin;
+                max = (float)domainMax;
+                return;
+            }
+
+            Vector3 mathMin = GraphCoordinates.ToMath(bounds.min);
+            Vector3 mathMax = GraphCoordinates.ToMath(bounds.max);
+            min = Mathf.Min(0, (float)GraphCoordinates.Coordinate(mathMin, axis)) - span * 0.04f;
+            max = Mathf.Max(0, (float)GraphCoordinates.Coordinate(mathMax, axis)) + span * 0.08f;
+        }
+
+        private static Vector3 Point(
+            SurfaceAxis fixedAxis,
+            double fixedValue,
+            SurfaceAxis widthAxis,
+            double widthValue,
+            SurfaceAxis heightAxis,
+            double heightValue)
+        {
+            double x = 0;
+            double y = 0;
+            double z = 0;
+            GraphCoordinates.SetCoordinate(ref x, ref y, ref z, fixedAxis, fixedValue);
+            GraphCoordinates.SetCoordinate(ref x, ref y, ref z, widthAxis, widthValue);
+            GraphCoordinates.SetCoordinate(ref x, ref y, ref z, heightAxis, heightValue);
+            return GraphCoordinates.ToUnity(x, y, z);
+        }
+
+        private static Vector3 Abs(Vector3 value)
+        {
+            return new Vector3(Mathf.Abs(value.x), Mathf.Abs(value.y), Mathf.Abs(value.z));
         }
 
         private LineRenderer Take(List<LineRenderer> pool, int index, string name)

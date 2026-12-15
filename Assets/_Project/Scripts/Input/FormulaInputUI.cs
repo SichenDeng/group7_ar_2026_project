@@ -32,6 +32,9 @@ namespace ARFunctionLab
         private FormulaView formulaView;
         private WhiteboardInk whiteboardInk;
         private TextMeshProUGUI inkModeLabel;
+        private Button outputAxisButton;
+        private TextMeshProUGUI outputAxisLabel;
+        private SurfaceAxis selectedAxis = SurfaceAxis.Z;
         private bool draftChanged;
         private bool parameterReplotPending;
         private float nextParameterReplot;
@@ -60,7 +63,11 @@ namespace ARFunctionLab
             }
             UIFactory.Label("App name", transform, 28, 24, 310, 32, "AR Function Lab", 22, UIFactory.Muted);
             UIFactory.Button("More", transform, 624, 18, 52, 44, "···", ToggleMenu);
-            UIFactory.Label("Prefix", transform, 28, 88, 55, 148, "z =", 32, UIFactory.Ink);
+            outputAxisButton = UIFactory.Button(
+                "Output axis", transform, 28, 88, 55, 148, "z =", CycleOutputAxis);
+            outputAxisButton.GetComponent<Image>().color = UIFactory.SelectedTab;
+            outputAxisLabel = outputAxisButton.GetComponentInChildren<TextMeshProUGUI>();
+            outputAxisLabel.fontSize = 30;
             RectTransform formulaRect = UIFactory.Rect("Formula", transform, 87, 86, 589, 150);
             formulaView = formulaRect.gameObject.AddComponent<FormulaView>();
             formulaView.Initialize(Editor);
@@ -113,7 +120,7 @@ namespace ARFunctionLab
             Editor.ContentChanged += OnDraftChanged;
             // Dragging the plane changes the value without going through this panel.
             plotter.CrossSectionChanged += OnCrossSectionChanged;
-            Editor.LoadPreset(0);
+            Editor.LoadPreset(0, selectedAxis);
             Generate();
         }
 
@@ -136,7 +143,7 @@ namespace ARFunctionLab
             for (int i = 0; i < presets.Length; i++)
             {
                 int preset = i;
-                UIFactory.Button("Preset " + presets[i], menu.transform, 12 + i * 162, 72, 150, 46, presets[i], delegate { Editor.LoadPreset(preset); Generate(); menu.SetActive(false); });
+                UIFactory.Button("Preset " + presets[i], menu.transform, 12 + i * 162, 72, 150, 46, presets[i], delegate { Editor.LoadPreset(preset, selectedAxis); Generate(); menu.SetActive(false); });
             }
             resolutionLabel = UIFactory.Label("Resolution", menu.transform, 16, 142, 250, 50, "", 20, UIFactory.Muted);
             int[] levels = { 64, 128, 256 };
@@ -301,10 +308,26 @@ namespace ARFunctionLab
         {
             menu.SetActive(false);
             cutEditing = false;
-            plotter.SetCrossSectionAxis(
-                plotter.crossSection.axis == CrossSectionAxis.X ? CrossSectionAxis.Y : CrossSectionAxis.X);
+            plotter.CycleCrossSectionAxis();
             RefreshCutRow();
             RefreshStatus();
+        }
+
+        private void CycleOutputAxis()
+        {
+            menu.SetActive(false);
+            selectedAxis = selectedAxis == SurfaceAxis.Z
+                ? SurfaceAxis.Y
+                : selectedAxis == SurfaceAxis.Y ? SurfaceAxis.X : SurfaceAxis.Z;
+            RefreshOutputAxis();
+            Editor.LoadPreset(0, selectedAxis);
+            TryGenerate();
+        }
+
+        private void RefreshOutputAxis()
+        {
+            if (outputAxisLabel != null)
+                outputAxisLabel.text = GraphCoordinates.Symbol(selectedAxis) + " =";
         }
 
         /// <summary>Stepping the plane also switches the cut on, so one press is enough to see it.</summary>
@@ -395,7 +418,8 @@ namespace ARFunctionLab
         {
             CrossSectionSettings cut = plotter.crossSection;
             cutToggle.GetComponent<Image>().color = cut.enabled ? UIFactory.SelectedTab : UIFactory.ControlSurface;
-            cutAxisLabel.text = cut.axis == CrossSectionAxis.X ? "<i>x</i>" : "<i>y</i>";
+            char cutSymbol = GraphCoordinates.Symbol(CrossSectionSettings.ToSurfaceAxis(cut.axis));
+            cutAxisLabel.text = "<i>" + cutSymbol + "</i>";
             cutValueButton.GetComponent<Image>().color = cutEditing ? UIFactory.SelectedTab : UIFactory.ControlSurface;
             double sliderMin;
             double sliderMax;
@@ -407,7 +431,7 @@ namespace ARFunctionLab
                 ? CrossSectionEquation.Format(plotter.CurrentFormula, cut.axis, cut.value)
                 : "Turn on Cut to inspect an intersection";
             cutEquationLabel.color = cut.enabled ? UIFactory.Accent : UIFactory.Muted;
-            string prefix = cut.axis == CrossSectionAxis.X ? "x = " : "y = ";
+            string prefix = cutSymbol + " = ";
             if (cutEditing)
             {
                 cutLabel.text = prefix + cutDraft + "|";
@@ -462,9 +486,21 @@ namespace ARFunctionLab
         private void RefreshRangeLabel()
         {
             SurfaceSettings s = plotter.settings;
-            rangeLabel.text = s.xMin == s.yMin && s.xMax == s.yMax
-                ? "[" + Number(s.xMin) + ", " + Number(s.xMax) + "]"
-                : "x: [" + Number(s.xMin) + ", " + Number(s.xMax) + "]   y: [" + Number(s.yMin) + ", " + Number(s.yMax) + "]";
+            SurfaceAxis first;
+            SurfaceAxis second;
+            GraphCoordinates.IndependentAxes(selectedAxis, out first, out second);
+            double firstMin;
+            double firstMax;
+            double secondMin;
+            double secondMax;
+            s.GetDomain(first, out firstMin, out firstMax);
+            s.GetDomain(second, out secondMin, out secondMax);
+            string names = GraphCoordinates.Symbol(first) + ", " + GraphCoordinates.Symbol(second);
+            rangeLabel.text = firstMin == secondMin && firstMax == secondMax
+                ? names + ": [" + Number(firstMin) + ", " + Number(firstMax) + "]"
+                : GraphCoordinates.Symbol(first) + ": [" + Number(firstMin) + ", " + Number(firstMax)
+                    + "]   " + GraphCoordinates.Symbol(second) + ": [" + Number(secondMin)
+                    + ", " + Number(secondMax) + "]";
         }
 
         private void RefreshPlotState()
@@ -498,13 +534,15 @@ namespace ARFunctionLab
         private bool TryPreviewSource(string source, string shown, out string message)
         {
             if (!plotter.settings.TryGetParameters(out var parameters, out message)) return false;
-            if (!new FormulaParser().TryParse(source, parameters.Keys, out _, out FormulaError error))
+            if (!new FormulaParser().TryParse(source, parameters.Keys, out ParsedFormula recognized, out FormulaError error))
             {
                 message = "Read " + shown + ". " + error.Message;
                 return false;
             }
 
             int equals = source.IndexOf('=');
+            selectedAxis = recognized.DependentAxis;
+            RefreshOutputAxis();
             Editor.ReplaceText(source.Substring(equals + 1));
             return true;
         }
@@ -579,7 +617,8 @@ namespace ARFunctionLab
                 return false;
             }
             string message;
-            if (!plotter.TryPlot(source, out message)) { ShowError(message); return false; }
+            string equation = GraphCoordinates.Symbol(selectedAxis) + " = " + source;
+            if (!plotter.TryPlot(equation, out message)) { ShowError(message); return false; }
             parameterReplotPending = false;
             draftChanged = false;
             RefreshPlotState();

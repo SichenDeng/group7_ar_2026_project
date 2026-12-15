@@ -108,6 +108,99 @@ namespace ARFunctionLab.Tests
             }
         }
 
+        [TestCase("z = x + 2*y", SurfaceAxis.Z)]
+        [TestCase("y = x + 2*z", SurfaceAxis.Y)]
+        [TestCase("x = y + 2*z", SurfaceAxis.X)]
+        public void EveryExplicitOrientationProducesMathematicallyCorrectVertices(
+            string source, SurfaceAxis dependentAxis)
+        {
+            SurfaceSettings settings = ValidSettings(cells: 2);
+            settings.xMin = -1;
+            settings.xMax = 1;
+            settings.yMin = -2;
+            settings.yMax = 2;
+            settings.zMin = -3;
+            settings.zMax = 3;
+
+            SurfaceResult result = Generate(source, settings);
+            try
+            {
+                Assert.That(result.TotalSamples, Is.EqualTo(9));
+                Assert.That(result.Mesh.vertexCount, Is.EqualTo(9));
+                Assert.That(result.Triangles, Is.EqualTo(8));
+                foreach (Vector3 vertex in result.Mesh.vertices)
+                {
+                    Vector3 point = GraphCoordinates.ToMath(vertex);
+                    double expected;
+                    double actual = GraphCoordinates.Coordinate(point, dependentAxis);
+                    if (dependentAxis == SurfaceAxis.Z) expected = point.x + 2 * point.y;
+                    else if (dependentAxis == SurfaceAxis.Y) expected = point.x + 2 * point.z;
+                    else expected = point.y + 2 * point.z;
+                    Assert.That(actual, Is.EqualTo(expected).Within(MeshTolerance),
+                        "A generated vertex does not satisfy " + source + ".");
+                }
+
+                int[] triangles = result.Mesh.triangles;
+                Vector3[] vertices = result.Mesh.vertices;
+                for (int i = 0; i < triangles.Length; i += 3)
+                {
+                    Vector3 a = vertices[triangles[i]];
+                    Vector3 b = vertices[triangles[i + 1]];
+                    Vector3 c = vertices[triangles[i + 2]];
+                    Assert.That(Vector3.Cross(b - a, c - a).sqrMagnitude, Is.GreaterThan(1e-10f),
+                        "Every rendered triangle needs a non-zero area.");
+                }
+                foreach (Vector3 normal in result.Mesh.normals)
+                    Assert.That(normal.sqrMagnitude, Is.GreaterThan(0.99f),
+                        "Every vertex needs a usable render normal.");
+            }
+            finally
+            {
+                Object.DestroyImmediate(result.Mesh);
+            }
+        }
+
+        [TestCase("y = tan(x)", SurfaceAxis.X)]
+        [TestCase("x = tan(y)", SurfaceAxis.Y)]
+        public void SidewaysSurfaceDoesNotBridgeAnAsymptote(
+            string source, SurfaceAxis asymptoteAxis)
+        {
+            SurfaceSettings settings = ValidSettings(cells: 8);
+            settings.xMin = 1;
+            settings.xMax = 2;
+            settings.yMin = 1;
+            settings.yMax = 2;
+            settings.zMin = -1;
+            settings.zMax = 1;
+            settings.maximumAbsoluteHeight = 1000;
+
+            SurfaceResult result = Generate(source, settings);
+            try
+            {
+                float asymptote = Mathf.PI * 0.5f;
+                int[] triangles = result.Mesh.triangles;
+                Vector3[] vertices = result.Mesh.vertices;
+                for (int i = 0; i < triangles.Length; i += 3)
+                {
+                    Vector3 a = GraphCoordinates.ToMath(vertices[triangles[i]]);
+                    Vector3 b = GraphCoordinates.ToMath(vertices[triangles[i + 1]]);
+                    Vector3 c = GraphCoordinates.ToMath(vertices[triangles[i + 2]]);
+                    float p0 = (float)GraphCoordinates.Coordinate(a, asymptoteAxis);
+                    float p1 = (float)GraphCoordinates.Coordinate(b, asymptoteAxis);
+                    float p2 = (float)GraphCoordinates.Coordinate(c, asymptoteAxis);
+                    float minimum = Mathf.Min(p0, Mathf.Min(p1, p2));
+                    float maximum = Mathf.Max(p0, Mathf.Max(p1, p2));
+                    Assert.That(minimum < asymptote && maximum > asymptote, Is.False,
+                        "A triangle crossed the sideways tan asymptote.");
+                }
+                Assert.That(result.DiscontinuityTriangles, Is.GreaterThan(0));
+            }
+            finally
+            {
+                Object.DestroyImmediate(result.Mesh);
+            }
+        }
+
         private static SurfaceSettings ValidSettings(int cells)
         {
             return new SurfaceSettings

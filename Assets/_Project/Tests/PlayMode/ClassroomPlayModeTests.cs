@@ -83,6 +83,20 @@ namespace ARFunctionLab.Tests
             Assert.That(z, Is.EqualTo(-5));
         }
 
+        [UnityTest]
+        public IEnumerator HandwritingPadHasRequiredCanvasRenderer()
+        {
+            FindButton("Open handwriting").onClick.Invoke();
+            var pad = Object.FindFirstObjectByType<HandwritingPad>();
+
+            Assert.That(pad, Is.Not.Null);
+            Assert.That(pad.GetComponent<CanvasRenderer>(), Is.Not.Null);
+            pad.BeginStroke(Vector2.zero);
+            pad.AppendPoint(new Vector2(40, 40));
+            pad.EndStroke();
+            yield return null;
+        }
+
         [Test]
         public void OnlineRecognitionPreviewsConvertedLatex()
         {

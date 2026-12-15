@@ -7,12 +7,14 @@ namespace ARFunctionLab
     {
         public static string FormatSurface(ParsedFormula formula)
         {
-            return formula == null ? "" : "z = " + RightHandSide(formula.Source).Trim();
+            return formula == null ? "" : GraphCoordinates.Symbol(formula.DependentAxis)
+                + " = " + RightHandSide(formula.Source).Trim();
         }
 
         public static string FormatCutLabel(CrossSectionAxis axis, double value)
         {
-            char fixedVariable = axis == CrossSectionAxis.X ? 'x' : 'y';
+            char fixedVariable = GraphCoordinates.Symbol(
+                CrossSectionSettings.ToSurfaceAxis(axis));
             return "Cut: " + fixedVariable + " = " + value.ToString("G6", CultureInfo.InvariantCulture);
         }
 
@@ -20,10 +22,13 @@ namespace ARFunctionLab
         {
             if (formula == null) return "";
             string source = RightHandSide(formula.Source);
-            char fixedVariable = axis == CrossSectionAxis.X ? 'x' : 'y';
+            char fixedVariable = GraphCoordinates.Symbol(
+                CrossSectionSettings.ToSurfaceAxis(axis));
+            char outputVariable = GraphCoordinates.Symbol(formula.DependentAxis);
             string number = value.ToString("G6", CultureInfo.InvariantCulture);
             string expression = Substitute(source, fixedVariable, number);
-            return fixedVariable + " = " + number + "   →   z = " + expression.Trim();
+            return fixedVariable + " = " + number + "   →   "
+                + outputVariable + " = " + expression.Trim();
         }
 
         private static string RightHandSide(string source)

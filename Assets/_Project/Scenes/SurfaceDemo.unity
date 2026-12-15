@@ -156,6 +156,8 @@ MonoBehaviour:
     xMax: 10
     yMin: -10
     yMax: 10
+    zMin: -10
+    zMax: 10
     cells: 128
     maximumAbsoluteHeight: 100
     parameters: []

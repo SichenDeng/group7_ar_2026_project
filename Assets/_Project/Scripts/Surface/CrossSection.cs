@@ -10,7 +10,9 @@ namespace ARFunctionLab
         /// <summary>The plane is x = value, so the curve runs along y.</summary>
         X,
         /// <summary>The plane is y = value, so the curve runs along x.</summary>
-        Y
+        Y,
+        /// <summary>The plane is z = value, so the curve runs along the other independent axis.</summary>
+        Z
     }
 
     [Serializable]
@@ -29,25 +31,62 @@ namespace ARFunctionLab
         /// <summary>Domain of the coordinate the plane holds fixed.</summary>
         public static void GetFixedRange(SurfaceSettings surface, CrossSectionAxis axis, out double min, out double max)
         {
-            if (axis == CrossSectionAxis.X) { min = surface.xMin; max = surface.xMax; }
-            else { min = surface.yMin; max = surface.yMax; }
+            surface.GetDomain(ToSurfaceAxis(axis), out min, out max);
         }
 
         /// <summary>Domain of the coordinate the curve sweeps across.</summary>
-        public static void GetFreeRange(SurfaceSettings surface, CrossSectionAxis axis, out double min, out double max)
+        public static void GetFreeRange(
+            SurfaceSettings surface,
+            ParsedFormula formula,
+            CrossSectionAxis axis,
+            out double min,
+            out double max)
         {
-            if (axis == CrossSectionAxis.X) { min = surface.yMin; max = surface.yMax; }
-            else { min = surface.xMin; max = surface.xMax; }
+            SurfaceAxis free = GraphCoordinates.OtherIndependentAxis(
+                formula.DependentAxis, ToSurfaceAxis(axis));
+            surface.GetDomain(free, out min, out max);
         }
 
         /// <summary>Keeps the plane inside the plotted domain after the domain changes.</summary>
-        public void ClampToDomain(SurfaceSettings surface)
+        public void ClampToDomain(SurfaceSettings surface, ParsedFormula formula = null)
         {
+            if (formula != null && ToSurfaceAxis(axis) == formula.DependentAxis)
+                axis = FirstIndependentAxis(formula);
             double min;
             double max;
             GetFixedRange(surface, axis, out min, out max);
             if (!FunctionCatalog.IsFinite(value)) value = 0;
             value = Math.Max(min, Math.Min(max, value));
+        }
+
+        public static CrossSectionAxis FirstIndependentAxis(ParsedFormula formula)
+        {
+            SurfaceAxis first;
+            SurfaceAxis ignored;
+            GraphCoordinates.IndependentAxes(formula.DependentAxis, out first, out ignored);
+            return FromSurfaceAxis(first);
+        }
+
+        public static CrossSectionAxis NextIndependentAxis(ParsedFormula formula, CrossSectionAxis current)
+        {
+            SurfaceAxis first;
+            SurfaceAxis second;
+            GraphCoordinates.IndependentAxes(formula.DependentAxis, out first, out second);
+            return ToSurfaceAxis(current) == first ? FromSurfaceAxis(second) : FromSurfaceAxis(first);
+        }
+
+        public static SurfaceAxis ToSurfaceAxis(CrossSectionAxis axis)
+        {
+            if (axis == CrossSectionAxis.X) return SurfaceAxis.X;
+            if (axis == CrossSectionAxis.Y) return SurfaceAxis.Y;
+            return SurfaceAxis.Z;
+        }
+
+        public static CrossSectionAxis FromSurfaceAxis(SurfaceAxis axis)
+        {
+            if (axis == SurfaceAxis.X) return CrossSectionAxis.X;
+            if (axis == SurfaceAxis.Y) return CrossSectionAxis.Y;
+            return CrossSectionAxis.Z;
         }
     }
 
@@ -122,6 +161,8 @@ namespace ARFunctionLab
             string ignored;
             if (!surface.Validate(out ignored)) return curve;
             if (!FunctionCatalog.IsFinite(value)) return curve;
+            SurfaceAxis fixedAxis = CrossSectionSettings.ToSurfaceAxis(axis);
+            if (fixedAxis == formula.DependentAxis) return curve;
 
             double fixedMin;
             double fixedMax;
@@ -134,7 +175,9 @@ namespace ARFunctionLab
 
             double freeMin;
             double freeMax;
-            CrossSectionSettings.GetFreeRange(surface, axis, out freeMin, out freeMax);
+            CrossSectionSettings.GetFreeRange(surface, formula, axis, out freeMin, out freeMax);
+            SurfaceAxis freeAxis = GraphCoordinates.OtherIndependentAxis(
+                formula.DependentAxis, fixedAxis);
 
             int count = Mathf.Clamp(samples, MinimumSamples, MaximumSamples);
             List<Vector3> current = null;
@@ -145,17 +188,20 @@ namespace ARFunctionLab
             for (int i = 0; i <= count; i++)
             {
                 double t = freeMin + (freeMax - freeMin) * i / count;
-                double x = axis == CrossSectionAxis.X ? value : t;
-                double y = axis == CrossSectionAxis.X ? t : value;
-                double z;
+                double x = 0;
+                double y = 0;
+                double z = 0;
+                GraphCoordinates.SetCoordinate(ref x, ref y, ref z, fixedAxis, value);
+                GraphCoordinates.SetCoordinate(ref x, ref y, ref z, freeAxis, t);
+                double output;
                 EvaluationError error;
                 bool valid = true;
-                if (!formula.TryEvaluate(x, y, parameters, out z, out error))
+                if (!formula.TryEvaluate(x, y, z, parameters, out output, out error))
                 {
                     curve.UndefinedSamples++;
                     valid = false;
                 }
-                else if (Math.Abs(z) > surface.maximumAbsoluteHeight)
+                else if (Math.Abs(output) > surface.maximumAbsoluteHeight)
                 {
                     curve.ExcludedSamples++;
                     valid = false;
@@ -163,6 +209,9 @@ namespace ARFunctionLab
 
                 if (valid) curve.ValidSamples++;
 
+                if (valid)
+                    GraphCoordinates.SetCoordinate(
+                        ref x, ref y, ref z, formula.DependentAxis, output);
                 Vector3 point = valid ? GraphCoordinates.ToUnity(x, y, z) : Vector3.zero;
                 bool discontinuity = false;
                 if (hasPrevious)

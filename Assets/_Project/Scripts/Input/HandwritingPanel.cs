@@ -26,6 +26,7 @@ namespace ARFunctionLab
 
             UIFactory.Panel("Ink background", root, 16, 70, 628, 428, UIFactory.Card);
             RectTransform ink = UIFactory.Rect("Ink", root, 16, 70, 628, 428);
+            ink.gameObject.AddComponent<CanvasRenderer>();
             pad = ink.gameObject.AddComponent<HandwritingPad>();
             pad.color = UIFactory.Ink;
 
