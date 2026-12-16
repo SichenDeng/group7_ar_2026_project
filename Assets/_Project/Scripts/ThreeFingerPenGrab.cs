@@ -27,6 +27,7 @@ namespace ARFunctionLab
         private Pose parkedPose;
         private float lastValidHold;
         private bool heldByLeftHand;
+        private int pinchingHand;
 
         public bool IsHeld { get; private set; }
         public bool HasTrackedGrip { get; private set; }
@@ -38,6 +39,39 @@ namespace ARFunctionLab
             if (!IsHeld || hands == null || !hands.running) return false;
             hand = heldByLeftHand ? hands.rightHand : hands.leftHand;
             return hand.isTracked;
+        }
+
+        /// <summary>
+        /// A bare-hand three-finger pinch (thumb, index and middle tips together) used as a pen
+        /// tip when the marker is not held. Returns the world pinch point. Pinches within reach of
+        /// the parked marker are ignored so picking up the pen never draws. The hand that started
+        /// pinching keeps priority, and a small release margin rides out tracking jitter.
+        /// </summary>
+        internal bool TryGetFingerPinch(out Vector3 tip)
+        {
+            tip = default;
+            if (IsHeld || !enabled || !ResolveTrackingSpace() || !ResolveHands())
+            {
+                pinchingHand = 0;
+                return false;
+            }
+            ReadHand(hands.leftHand, out HandTips left);
+            ReadHand(hands.rightHand, out HandTips right);
+            bool leftPinch = TryGetFreePinch(left, pinchingHand == 1, out Pose leftPose);
+            bool rightPinch = TryGetFreePinch(right, pinchingHand == 2, out Pose rightPose);
+            if (pinchingHand == 1 && leftPinch) { tip = leftPose.position; return true; }
+            if (pinchingHand == 2 && rightPinch) { tip = rightPose.position; return true; }
+            pinchingHand = rightPinch ? 2 : leftPinch ? 1 : 0;
+            if (pinchingHand == 0) return false;
+            tip = rightPinch ? rightPose.position : leftPose.position;
+            return true;
+        }
+
+        private bool TryGetFreePinch(HandTips tips, bool continuing, out Pose pose)
+        {
+            if (!TryGetGrip(tips, continuing ? releaseMargin : 0f, out pose)) return false;
+            Vector3 target = trackingSpace.InverseTransformPoint(gripPoint.position);
+            return !Within(tips.Index, target, grabRadius);
         }
 
         internal void Bind(Transform grip, Transform tip)

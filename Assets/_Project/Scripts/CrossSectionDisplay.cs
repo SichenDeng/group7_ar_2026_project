@@ -38,6 +38,7 @@ namespace ARFunctionLab
         private Material curveMaterial;
         private readonly List<LineRenderer> curvePool = new List<LineRenderer>();
         private readonly List<LineRenderer> breakPool = new List<LineRenderer>();
+        private readonly LineWidths widths = new LineWidths();
 
         public void Build(
             ParsedFormula formula,
@@ -67,6 +68,7 @@ namespace ARFunctionLab
                 0.1f, Mathf.Max(surfaceBounds.size.x, Mathf.Max(surfaceBounds.size.y, surfaceBounds.size.z)));
             UpdatePlaneAndHandle(surface, formula, cross, surfaceBounds, span);
             Vector3 breakDirection = GraphCoordinates.AxisVector(formula.DependentAxis);
+            widths.Clear();
 
             for (int i = 0; i < curve.Segments.Count; i++)
             {
@@ -74,9 +76,7 @@ namespace ARFunctionLab
                 List<Vector3> points = curve.Segments[i];
                 line.positionCount = points.Count;
                 for (int p = 0; p < points.Count; p++) line.SetPosition(p, points[p]);
-                float width = span * 0.001f;
-                line.startWidth = width;
-                line.endWidth = width;
+                widths.Add(line, span * 0.0025f);
                 line.startColor = CurveColor;
                 line.endColor = CurveColor;
                 line.numCornerVertices = 2;
@@ -90,13 +90,17 @@ namespace ARFunctionLab
                 line.positionCount = 2;
                 line.SetPosition(0, curve.Breaks[i] - breakDirection * half);
                 line.SetPosition(1, curve.Breaks[i] + breakDirection * half);
-                float width = span * 0.004f;
-                line.startWidth = width;
-                line.endWidth = width;
+                widths.Add(line, span * 0.004f);
                 line.startColor = BreakColor;
                 line.endColor = BreakColor;
             }
             Hide(breakPool, curve.Breaks.Count);
+            widths.Apply(transform.lossyScale.x);
+        }
+
+        private void LateUpdate()
+        {
+            widths.Apply(transform.lossyScale.x);
         }
 
         public void Clear()

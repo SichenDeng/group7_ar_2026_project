@@ -57,8 +57,14 @@ namespace ARFunctionLab
                 message = "Nothing was recognized.";
                 return false;
             }
-            var reader = new Reader(Tokenize(latex.Trim()));
-            string text = Sequence(reader, "");
+            List<string> tokens = RemoveLayout(Tokenize(latex.Trim()));
+            if (tokens.Contains("\\\\"))
+            {
+                message = "Read " + latex.Trim() + ". Write the equation on one line.";
+                return false;
+            }
+            var reader = new Reader(tokens);
+            string text = Strip(Sequence(reader, ""));
             if (reader.Error == null && !reader.AtEnd) reader.Fail("Unexpected " + reader.Peek + ".");
             if (reader.Error != null)
             {
@@ -68,6 +74,12 @@ namespace ARFunctionLab
             source = text;
             return true;
         }
+
+        /// <summary>A brace group as an operand: brackets only if it holds more than one symbol.</summary>
+        private static string Group(string inner) => Wrap(inner);
+
+        private static string Strip(string text) =>
+            text.Length > 0 && text[0] == CompoundMark ? text.Substring(1) : text;
 
         private static List<string> Tokenize(string latex)
         {
@@ -95,6 +107,69 @@ namespace ARFunctionLab
                 i = end - 1;
             }
             return tokens;
+        }
+
+        /// <summary>
+        /// Drops layout that recognition adds around a formula, such as
+        /// \begin{aligned} ... \end{aligned}, alignment marks and line breaks (\\), so a
+        /// tall fraction that was read as an aligned block still becomes one equation.
+        /// </summary>
+        private static List<string> RemoveLayout(List<string> tokens)
+        {
+            var kept = new List<string>(tokens.Count);
+            bool lineBreak = false;
+            for (int i = 0; i < tokens.Count; i++)
+            {
+                string token = tokens[i];
+                if (token == "\\begin" || token == "\\end")
+                {
+                    i = SkipGroup(tokens, i + 1);
+                    // array and similar environments carry a column spec: \begin{array}{cc}.
+                    if (token == "\\begin" && i + 1 < tokens.Count && tokens[i + 1] == "{"
+                        && IsColumnSpec(tokens, i + 1)) i = SkipGroup(tokens, i + 1);
+                    continue;
+                }
+                if (token == "&") continue;
+                if (token == "\\\\" || token == "\\newline")
+                {
+                    // A break before or after the formula is harmless; one inside it is kept
+                    // so the caller can ask for a single line.
+                    lineBreak = kept.Count > 0;
+                    continue;
+                }
+                // Handwriting that drifts down after an operator is read as a second row:
+                // z=\sin x\cdot \\ \cos y. An operator on either side of the break joins the rows.
+                if (lineBreak && !IsOperator(kept[kept.Count - 1]) && !IsOperator(token)) kept.Add("\\\\");
+                lineBreak = false;
+                kept.Add(token);
+            }
+            return kept;
+        }
+
+        private static bool IsOperator(string token) =>
+            (token.Length == 1 && "+-*/=".Contains(token)) ||
+            token == "\\cdot" || token == "\\times" || token == "\\ast" || token == "\\div";
+
+        /// <summary>Returns the index of the closing brace of the group that opens at start.</summary>
+        private static int SkipGroup(List<string> tokens, int start)
+        {
+            if (start >= tokens.Count || tokens[start] != "{") return start - 1;
+            int depth = 0;
+            for (int i = start; i < tokens.Count; i++)
+            {
+                if (tokens[i] == "{") depth++;
+                else if (tokens[i] == "}" && --depth == 0) return i;
+            }
+            return tokens.Count - 1;
+        }
+
+        private static bool IsColumnSpec(List<string> tokens, int start)
+        {
+            int end = SkipGroup(tokens, start);
+            if (end <= start + 1) return false;
+            for (int i = start + 1; i < end; i++)
+                if (tokens[i] != "l" && tokens[i] != "c" && tokens[i] != "r" && tokens[i] != "|") return false;
+            return true;
         }
 
         /// <summary>Reads until the closing token; the closing token itself is consumed.</summary>
@@ -126,12 +201,48 @@ namespace ARFunctionLab
                 if (token == "^")
                 {
                     reader.Next();
-                    text.Append("^(").Append(Argument(reader)).Append(')');
+                    text.Append('^').Append(Wrap(Argument(reader)));
                     continue;
                 }
-                text.Append(Primary(reader));
+                Append(text, Primary(reader));
             }
             return text.ToString();
+        }
+
+        /// <summary>A fraction result, which needs brackets unless it starts a term.</summary>
+        private const char CompoundMark = '\u0001';
+
+        /// <summary>
+        /// Joins a converted piece so the parser reads it as intended: letters of a function name or
+        /// π must not merge with a preceding variable, e must not follow a digit as an exponent,
+        /// and a fraction keeps brackets unless it starts a term.
+        /// </summary>
+        private static void Append(StringBuilder text, string piece)
+        {
+            if (piece.Length == 0) return;
+            char last = text.Length > 0 ? text[text.Length - 1] : '\0';
+            if (piece[0] == CompoundMark)
+            {
+                piece = piece.Substring(1);
+                bool startsTerm = last == '\0' || "+-*=(,".IndexOf(last) >= 0;
+                text.Append(startsTerm ? piece : "(" + piece + ")");
+                return;
+            }
+            if (char.IsLetter(last) && char.IsLetter(piece[0]) && (piece.Length > 1 || piece == "π" || last == 'π'))
+                text.Append('*');
+            else if (char.IsDigit(last) && piece == "e")
+                text.Append('*');
+            text.Append(piece);
+        }
+
+        /// <summary>Brackets an operand unless it is a single number, letter or π.</summary>
+        private static string Wrap(string operand)
+        {
+            if (operand.Length > 0 && operand[0] == CompoundMark) operand = operand.Substring(1);
+            bool number = operand.Length > 0;
+            foreach (char c in operand) number &= char.IsDigit(c) || c == '.';
+            if (number || (operand.Length == 1 && char.IsLetter(operand[0]))) return operand;
+            return "(" + operand + ")";
         }
 
         /// <summary>A brace group or a single symbol, as used by ^, \frac and \sqrt.</summary>
@@ -154,22 +265,20 @@ namespace ARFunctionLab
             if (token.Length == 1)
             {
                 char c = token[0];
-                // Keep Euler's e apart from digits so that 2e-1 is not read as scientific notation.
-                if (c == 'e') return "(e)";
                 if (char.IsLetterOrDigit(c) || c == '.') return token;
-                if (c == '{') return "(" + Sequence(reader, "}") + ")";
+                if (c == '{') return Group(Sequence(reader, "}"));
                 if (c == '(') return "(" + Sequence(reader, ")") + ")";
                 if (c == '[') return "(" + Sequence(reader, "]") + ")";
-                if (c == '|') return "(abs(" + Sequence(reader, "|") + "))";
+                if (c == '|') return "abs(" + Sequence(reader, "|") + ")";
                 reader.Fail("Unsupported symbol " + token + ".");
                 return "";
             }
-            if (token == "\\pi") return "(pi)";
+            if (token == "\\pi") return "π";
             if (token == "\\frac" || token == "\\dfrac" || token == "\\tfrac")
             {
                 string top = Argument(reader);
                 string bottom = Argument(reader);
-                return "((" + top + ")/(" + bottom + "))";
+                return CompoundMark + Wrap(top) + "/" + Wrap(bottom);
             }
             if (token == "\\sqrt")
             {
@@ -178,12 +287,12 @@ namespace ARFunctionLab
                 {
                     reader.Next();
                     string degree = Sequence(reader, "]");
-                    return "(root(" + degree + "," + Argument(reader) + "))";
+                    return "root(" + degree + "," + Strip(Argument(reader)) + ")";
                 }
-                return "(sqrt(" + Argument(reader) + "))";
+                return "sqrt(" + Strip(Argument(reader)) + ")";
             }
-            if (token == "\\lvert") return "(abs(" + Sequence(reader, "\\rvert") + "))";
-            if (token == "\\vert") return "(abs(" + Sequence(reader, "\\vert") + "))";
+            if (token == "\\lvert") return "abs(" + Sequence(reader, "\\rvert") + ")";
+            if (token == "\\vert") return "abs(" + Sequence(reader, "\\vert") + ")";
             string name = token.Substring(1);
             if (name == "mathrm" || name == "operatorname" || name == "text" || name == "mathit")
             {
@@ -193,8 +302,7 @@ namespace ARFunctionLab
                 while (!reader.AtEnd && reader.Peek != "}") word.Append(reader.Next());
                 if (reader.Next() != "}") { reader.Fail("Missing }."); return ""; }
                 if (Functions.ContainsKey(word.ToString())) return Function(reader, word.ToString());
-                if (word.ToString() == "e") return "(e)";
-                return word.Length == 1 ? word.ToString() : "(" + word + ")";
+                return word.ToString();
             }
             if (Functions.ContainsKey(name)) return Function(reader, name);
             reader.Fail("Unsupported notation " + token + ".");
@@ -210,7 +318,7 @@ namespace ARFunctionLab
             {
                 reader.SkipIgnored();
                 if (reader.Peek == "^" && power == null) { reader.Next(); power = Argument(reader); }
-                else if (reader.Peek == "_" && name == "log" && logBase == null) { reader.Next(); logBase = Argument(reader); }
+                else if (reader.Peek == "_" && name == "log" && logBase == null) { reader.Next(); logBase = Strip(Argument(reader)); }
             }
 
             string argument = FunctionArgument(reader);
@@ -218,7 +326,7 @@ namespace ARFunctionLab
             string call;
             if (name == "log") call = logBase == null ? "log10(" + argument + ")" : "log(" + logBase + "," + argument + ")";
             else call = name + "(" + argument + ")";
-            return power == null ? "(" + call + ")" : "((" + call + ")^(" + power + "))";
+            return power == null ? call : "(" + call + ")^" + Wrap(power);
         }
 
         /// <summary>Parenthesized argument, or the implicit product that follows \sin x y.</summary>
@@ -244,10 +352,10 @@ namespace ARFunctionLab
                 if (token == "^")
                 {
                     reader.Next();
-                    text.Append("^(").Append(Argument(reader)).Append(')');
+                    text.Append('^').Append(Wrap(Argument(reader)));
                     continue;
                 }
-                text.Append(Primary(reader));
+                Append(text, Primary(reader));
             }
             if (text.Length == 0) reader.Fail("A function is missing its argument.");
             return text.ToString();

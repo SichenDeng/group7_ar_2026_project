@@ -68,7 +68,11 @@ namespace ARFunctionLab
             outputAxisButton.GetComponent<Image>().color = UIFactory.SelectedTab;
             outputAxisLabel = outputAxisButton.GetComponentInChildren<TextMeshProUGUI>();
             outputAxisLabel.fontSize = 30;
-            RectTransform formulaRect = UIFactory.Rect("Formula", transform, 87, 86, 589, 150);
+            RectTransform formulaRect = UIFactory.Rect("Formula", transform, 87, 86, 523, 150);
+            Button clearFormula = UIFactory.Button(
+                "Clear formula", transform, 618, 88, 58, 148, "Clear", ClearFormula);
+            clearFormula.GetComponent<Image>().color = UIFactory.ActionKey;
+            clearFormula.GetComponentInChildren<TextMeshProUGUI>().fontSize = 18;
             formulaView = formulaRect.gameObject.AddComponent<FormulaView>();
             formulaView.Initialize(Editor);
             status = UIFactory.Label("Status", transform, 28, 252, 648, 48, "", 18, UIFactory.Muted);
@@ -102,6 +106,7 @@ namespace ARFunctionLab
             Keyboard = keyboardRect.gameObject.AddComponent<MathKeyboard>();
             Keyboard.Initialize(Editor, Generate);
             Keyboard.Intercept = HandleCutKey;
+            RefreshKeyboardVariables();
             cutEquationLabel = UIFactory.Label(
                 "Cross section equation", transform, 28, 798, 648, 34, "", 18, UIFactory.Muted);
             cutEquationLabel.alignment = TextAlignmentOptions.Center;
@@ -328,6 +333,50 @@ namespace ARFunctionLab
         {
             if (outputAxisLabel != null)
                 outputAxisLabel.text = GraphCoordinates.Symbol(selectedAxis) + " =";
+            RefreshKeyboardVariables();
+            OutputAxisChanged?.Invoke();
+        }
+
+        private void RefreshKeyboardVariables()
+        {
+            if (Keyboard == null) return;
+            SurfaceAxis first;
+            SurfaceAxis second;
+            GraphCoordinates.IndependentAxes(selectedAxis, out first, out second);
+            Keyboard.SetVariables(
+                GraphCoordinates.Symbol(first).ToString(), GraphCoordinates.Symbol(second).ToString());
+        }
+
+        /// <summary>Empties the equation field. Undo brings the formula back.</summary>
+        private void ClearFormula()
+        {
+            menu.SetActive(false);
+            if (cutEditing)
+            {
+                cutEditing = false;
+                RefreshCutRow();
+            }
+            Editor.Clear();
+        }
+
+        /// <summary>The axis on the left of the equation: z = f(x,y), y = f(x,z) or x = f(y,z).</summary>
+        public SurfaceAxis OutputAxis => selectedAxis;
+
+        /// <summary>Raised whenever the output axis changes, so the whiteboard prefix can follow.</summary>
+        public event Action OutputAxisChanged;
+
+        /// <summary>
+        /// Cycles z → y → x like the panel's prefix button, but keeps the formula being edited,
+        /// for the whiteboard where the recognized right side should survive the change.
+        /// </summary>
+        public void CycleOutputAxisKeepingFormula()
+        {
+            selectedAxis = selectedAxis == SurfaceAxis.Z
+                ? SurfaceAxis.Y
+                : selectedAxis == SurfaceAxis.Y ? SurfaceAxis.X : SurfaceAxis.Z;
+            RefreshOutputAxis();
+            RefreshRangeLabel();
+            OnDraftChanged();
         }
 
         /// <summary>Stepping the plane also switches the cut on, so one press is enough to see it.</summary>
@@ -534,15 +583,21 @@ namespace ARFunctionLab
         private bool TryPreviewSource(string source, string shown, out string message)
         {
             if (!plotter.settings.TryGetParameters(out var parameters, out message)) return false;
-            if (!new FormulaParser().TryParse(source, parameters.Keys, out ParsedFormula recognized, out FormulaError error))
+            // Ink without "z =" belongs to the axis already chosen; only an explicit prefix switches it.
+            int equals = source.IndexOf('=');
+            string equation = equals >= 0 ? source : GraphCoordinates.Symbol(selectedAxis) + "=" + source;
+            if (!new FormulaParser().TryParse(equation, parameters.Keys, out ParsedFormula recognized, out FormulaError error))
             {
                 message = "Read " + shown + ". " + error.Message;
                 return false;
             }
 
-            int equals = source.IndexOf('=');
-            selectedAxis = recognized.DependentAxis;
-            RefreshOutputAxis();
+            if (equals >= 0 && recognized.DependentAxis != selectedAxis)
+            {
+                selectedAxis = recognized.DependentAxis;
+                RefreshOutputAxis();
+                RefreshRangeLabel();
+            }
             Editor.ReplaceText(source.Substring(equals + 1));
             return true;
         }
@@ -596,6 +651,7 @@ namespace ARFunctionLab
                 string message;
                 if (ok)
                 {
+                    Debug.Log("AR Function Lab MyScript LaTeX: " + text);
                     bool previewed = LatexFormula.TryConvert(text, out string source, out message) &&
                         TryPreviewSource(source, text, out message);
                     done(previewed, previewed ? "" : message);

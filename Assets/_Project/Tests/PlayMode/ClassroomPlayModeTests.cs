@@ -151,6 +151,78 @@ namespace ARFunctionLab.Tests
             Assert.That(FindButton("Plot recognized equation").interactable, Is.False);
         }
 
+        [Test]
+        public void RecognizedInkWithoutPrefixKeepsTheChosenOutputAxis()
+        {
+            var plotter = Object.FindFirstObjectByType<SurfacePlotter>();
+            var app = Object.FindFirstObjectByType<LabBootstrap>();
+            app.InputUI.CycleOutputAxisKeepingFormula(); // z -> y
+            app.InputUI.CycleOutputAxisKeepingFormula(); // y -> x
+            Assert.That(app.InputUI.OutputAxis, Is.EqualTo(SurfaceAxis.X));
+            // A right side in y and z is only valid for x = f(y,z); it must not be checked as z = ...
+            app.InputUI.CloudRecognizer = new FakeCloud(true, "\\sin\\left(z\\right)+y");
+
+            FindButton("Open handwriting").onClick.Invoke();
+            var pad = Object.FindFirstObjectByType<HandwritingPad>();
+            WriteStroke(pad, 0, 0, 0, 40, 40);
+            FindButton("Recognize ink").onClick.Invoke();
+
+            Assert.That(app.InputUI.OutputAxis, Is.EqualTo(SurfaceAxis.X));
+            Assert.That(app.InputUI.Editor.Document.TryExport(out string source, out _), Is.True);
+            Assert.That(source, Is.EqualTo("sin(z)+y"));
+            Button plot = FindButton("Plot recognized equation");
+            Assert.That(plot.interactable, Is.True);
+            plot.onClick.Invoke();
+            Assert.That(plotter.CurrentFormula.DependentAxis, Is.EqualTo(SurfaceAxis.X));
+        }
+
+        [Test]
+        public void SwitchingTheAxisKeepsTheFormulaBeingEdited()
+        {
+            var app = Object.FindFirstObjectByType<LabBootstrap>();
+            app.InputUI.Editor.ReplaceText("x+z");
+            int changes = 0;
+            app.InputUI.OutputAxisChanged += () => changes++;
+            app.InputUI.CycleOutputAxisKeepingFormula();
+            Assert.That(app.InputUI.OutputAxis, Is.EqualTo(SurfaceAxis.Y));
+            Assert.That(changes, Is.EqualTo(1));
+            Assert.That(app.InputUI.Editor.Document.TryExport(out string source, out _), Is.True);
+            Assert.That(source, Is.EqualTo("x+z"));
+            app.InputUI.Generate();
+            var plotter = Object.FindFirstObjectByType<SurfacePlotter>();
+            Assert.That(plotter.CurrentFormula.DependentAxis, Is.EqualTo(SurfaceAxis.Y));
+            Assert.That(plotter.CurrentFormula.TryEvaluate(1, 0, 2, null, out double value, out _), Is.True);
+            Assert.That(value, Is.EqualTo(3).Within(1e-12));
+        }
+
+        [Test]
+        public void KeyboardVariablesFollowTheOutputAxisAndClearEmptiesTheFormula()
+        {
+            var app = Object.FindFirstObjectByType<LabBootstrap>();
+            System.Func<string, bool> hasKey = name =>
+                System.Array.Exists(
+                    app.InputUI.Keyboard.GetComponentsInChildren<UnityEngine.UI.Button>(false),
+                    button => button.name == "Key " + name);
+            Assert.That(app.InputUI.OutputAxis, Is.EqualTo(SurfaceAxis.Z));
+            Assert.That(hasKey("x") && hasKey("y") && !hasKey("z"), Is.True);
+            app.InputUI.CycleOutputAxisKeepingFormula();
+            app.InputUI.CycleOutputAxisKeepingFormula();
+            Assert.That(app.InputUI.OutputAxis, Is.EqualTo(SurfaceAxis.X));
+            Assert.That(hasKey("y") && hasKey("z") && !hasKey("x"), Is.True, "x = f(y, z) needs a z key");
+
+            app.InputUI.Editor.ReplaceText("z^2+y");
+            var clear = System.Array.Find(
+                app.InputUI.GetComponentsInChildren<UnityEngine.UI.Button>(false),
+                button => button.name == "Clear formula");
+            Assert.That(clear, Is.Not.Null);
+            clear.onClick.Invoke();
+            bool exported = app.InputUI.Editor.Document.TryExport(out string source, out _);
+            Assert.That(!exported || source == "", Is.True, "the field should be empty, not " + source);
+            app.InputUI.Editor.Undo();
+            Assert.That(app.InputUI.Editor.Document.TryExport(out source, out _), Is.True);
+            Assert.That(source, Is.EqualTo("z^2+y"), "Undo brings a cleared formula back");
+        }
+
         private sealed class FakeCloud : IMathInkRecognizer
         {
             private readonly bool ok;

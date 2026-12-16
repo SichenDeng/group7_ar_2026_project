@@ -31,6 +31,9 @@ namespace ARFunctionLab.Tests
         [TestCase("x\\cdot y\\times 2\\div 4", 3.0, 2.0, 3.0)]
         [TestCase("\\left(x+1\\right)\\left(y-1\\right)", 1.0, 3.0, 4.0)]
         [TestCase("x^{2}y^{3}", 2.0, 1.0, 4.0)]
+        [TestCase("\\begin{aligned}z&=\\frac{1}{x^{2}+y^{2}}\\end{aligned}", 1.0, 1.0, 0.5)]
+        [TestCase("\\begin{aligned}\\frac{1}{x^{2}+y^{2}}\\\\\\end{aligned}", 1.0, 1.0, 0.5)]
+        [TestCase("\\begin{array}{c}x+y\\end{array}", 1.0, 2.0, 3.0)]
         public void ConvertedFormulaEvaluatesLikeTheLatex(string latex, double x, double y, double expected)
         {
             Assert.That(LatexFormula.TryConvert(latex, out string source, out string message), Is.True, message);
@@ -38,6 +41,26 @@ namespace ARFunctionLab.Tests
                 Is.True, source + ": " + error?.Message);
             Assert.That(formula.TryEvaluate(x, y, null, out double value, out _), Is.True, source);
             Assert.That(value, Is.EqualTo(expected).Within(Tolerance), source);
+        }
+
+        [TestCase("\\frac{x}{2}+\\sqrt{y}", "x/2+sqrt(y)")]
+        [TestCase("\\dfrac{x+y}{x-y}", "(x+y)/(x-y)")]
+        [TestCase("y\\frac{1}{x}", "y(1/x)")]
+        [TestCase("\\sin x\\cos y", "sin(x)cos(y)")]
+        [TestCase("x\\sin x", "x*sin(x)")]
+        [TestCase("\\log x", "log10(x)")]
+        [TestCase("e^{-x^{2}}", "e^(-x^2)")]
+        [TestCase("2e-1", "2*e-1")]
+        [TestCase("2\\pi x", "2π*x")]
+        [TestCase("\\sin^{2}x", "(sin(x))^2")]
+        [TestCase("\\begin{aligned}z=\\frac{1}{x^{2}+y^{2}}\\end{aligned}", "z=1/(x^2+y^2)")]
+        [TestCase("\\begin{aligned}z=\\sin x\\cdot\\\\\\cos y\\end{aligned}", "z=sin(x)*cos(y)")]
+        [TestCase("\\begin{aligned}z=\\sin x\\\\\\times\\cos y\\end{aligned}", "z=sin(x)*cos(y)")]
+        [TestCase("\\begin{aligned}&z=\\sin x*\\\\&\\cos y\\\\\\end{aligned}", "z=sin(x)*cos(y)")]
+        public void PreviewTextHasNoRedundantBrackets(string latex, string expected)
+        {
+            Assert.That(LatexFormula.TryConvert(latex, out string source, out string message), Is.True, message);
+            Assert.That(source, Is.EqualTo(expected));
         }
 
         [Test]
@@ -54,6 +77,7 @@ namespace ARFunctionLab.Tests
         [TestCase("x_{1}")]
         [TestCase("\\frac{x}{2")]
         [TestCase("x\\\\y")]
+        [TestCase("\\begin{aligned}z=x\\\\y\\end{aligned}")]
         [TestCase("\\sin")]
         [TestCase("")]
         public void UnsupportedNotationExplainsWhatWasRead(string latex)

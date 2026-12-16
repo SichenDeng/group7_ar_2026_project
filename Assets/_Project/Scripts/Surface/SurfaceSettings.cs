@@ -25,6 +25,16 @@ namespace ARFunctionLab
         public double zMax = 10;
         public int cells = 128;
         public double maximumAbsoluteHeight = 100;
+        /// <summary>
+        /// Display clip chosen for the current formula (see SurfaceGenerator.SuggestHeightLimit).
+        /// Zero means no extra clip, so only maximumAbsoluteHeight applies.
+        /// </summary>
+        [NonSerialized] public double displayHeightLimit;
+
+        /// <summary>The height beyond which surface and cut samples are clipped.</summary>
+        public double HeightLimit => displayHeightLimit > 0
+            ? Math.Min(displayHeightLimit, maximumAbsoluteHeight)
+            : maximumAbsoluteHeight;
         public List<FormulaParameter> parameters = new List<FormulaParameter>();
 
         public bool TryAddParameter(out FormulaParameter parameter)

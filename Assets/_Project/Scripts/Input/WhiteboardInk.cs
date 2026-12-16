@@ -17,6 +17,11 @@ namespace ARFunctionLab
         [SerializeField] private Material inkMaterial;
         [SerializeField, Min(0.001f)] private float contactDepth = 0.012f;
         [SerializeField, Range(0.05f, 1f)] private float writableWidth = 0.5f;
+        [Tooltip("A bare-hand pinch writes from this far in front of the board (metres).")]
+        [SerializeField, Min(0.001f)] private float fingerFrontDepth = 0.02f;
+        [Tooltip("Fingers may pass this far through the virtual board and keep writing (metres).")]
+        [SerializeField, Min(0f)] private float fingerBackDepth = 0.06f;
+        private bool fingerWriting;
 
         private readonly List<List<Vector2>> strokes = new List<List<Vector2>>();
         private readonly HandwrittenFormula recognizer = new HandwrittenFormula();
@@ -35,6 +40,7 @@ namespace ARFunctionLab
         private FormulaView boardFormula;
         private Button boardPlot;
         private TextMeshProUGUI boardStatus;
+        private TextMeshProUGUI boardPrefix;
         private int previewRevision = -1;
         private XRRayInteractor leftController;
         private XRRayInteractor rightController;
@@ -97,9 +103,11 @@ namespace ARFunctionLab
             if (marker == null || !marker.IsHeld)
             {
                 cursorTouching = false;
+                if (UpdateFingerInk()) return;
                 UpdateControllerInk();
                 return;
             }
+            fingerWriting = false;
             if (writingController != null)
             {
                 writingController = null;
@@ -128,6 +136,26 @@ namespace ARFunctionLab
             }
 
             RecordPoint(point, position);
+        }
+
+        /// <summary>Writes with a bare-hand three-finger pinch touching the board, without the pen.</summary>
+        private bool UpdateFingerInk()
+        {
+            if (marker != null && marker.TryGetFingerPinch(out Vector3 tip) &&
+                TryContact(tip, fingerFrontDepth, fingerBackDepth, out Vector2 point, out Vector3 position))
+            {
+                if (!fingerWriting) active = null;
+                fingerWriting = true;
+                writingController = null;
+                RecordPoint(point, position);
+                return true;
+            }
+            if (fingerWriting)
+            {
+                fingerWriting = false;
+                active = null;
+            }
+            return false;
         }
 
         private void UpdateControllerInk()
@@ -218,7 +246,12 @@ namespace ARFunctionLab
             panel.sizeDelta = new Vector2(760, 126);
 
             UIFactory.Panel("Whiteboard equation background", panel, 0, 0, 760, 126, UIFactory.Paper);
-            UIFactory.Label("Prefix", panel, 12, 6, 48, 58, "z =", 24, UIFactory.Ink);
+            Button prefix = UIFactory.Button("Whiteboard output axis", panel, 8, 6, 52, 58,
+                GraphCoordinates.Symbol(input.OutputAxis) + " =", input.CycleOutputAxisKeepingFormula);
+            prefix.GetComponent<Image>().color = UIFactory.SelectedTab;
+            boardPrefix = prefix.GetComponentInChildren<TextMeshProUGUI>();
+            boardPrefix.fontSize = 22;
+            input.OutputAxisChanged += RefreshBoardPrefix;
             RectTransform formula = UIFactory.Rect("Whiteboard formula preview", panel, 60, 6, 690, 58);
             boardFormula = formula.gameObject.AddComponent<FormulaView>();
             boardFormula.Initialize(input.Editor);
@@ -228,6 +261,17 @@ namespace ARFunctionLab
             boardPlot.interactable = false;
             UIFactory.Button("Undo whiteboard stroke", panel, 549, 78, 92, 40, "Undo", UndoStroke);
             UIFactory.Button("Clear whiteboard ink", panel, 649, 78, 92, 40, "Clear", ClearInk);
+        }
+
+        private void RefreshBoardPrefix()
+        {
+            if (boardPrefix != null && formulaInput != null)
+                boardPrefix.text = GraphCoordinates.Symbol(formulaInput.OutputAxis) + " =";
+        }
+
+        private void OnDestroy()
+        {
+            if (formulaInput != null) formulaInput.OutputAxisChanged -= RefreshBoardPrefix;
         }
 
         internal void RecognizeEquation()
@@ -336,11 +380,21 @@ namespace ARFunctionLab
 
         private bool TryContact(Vector3 tip, out Vector2 point, out Vector3 position)
         {
+            return TryContact(tip, contactDepth, contactDepth, out point, out position);
+        }
+
+        /// <summary>
+        /// Contact within <paramref name="front"/> metres in front of the board or
+        /// <paramref name="back"/> behind it; both grow by 35% while a stroke continues.
+        /// </summary>
+        private bool TryContact(Vector3 tip, float front, float back, out Vector2 point, out Vector3 position)
+        {
             GetBoardFrame(out Vector3 origin, out Vector3 x, out Vector3 y, out Vector3 normal);
             point = BoardPoint(tip - origin, x, y);
             position = origin + x.normalized * point.x + y.normalized * point.y + normal * .002f;
-            float depth = active == null ? contactDepth : contactDepth * 1.35f;
-            return Mathf.Abs(Vector3.Dot(tip - origin, normal)) <= depth &&
+            float scale = active == null ? 1f : 1.35f;
+            float depth = Vector3.Dot(tip - origin, normal);
+            return depth <= front * scale && depth >= -back * scale &&
                 IsWritable(point, x, y, writableWidth);
         }
 

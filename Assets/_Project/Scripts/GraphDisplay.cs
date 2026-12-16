@@ -11,6 +11,7 @@ namespace ARFunctionLab
         public Bounds LocalBounds { get; private set; }
         private Transform graphics;
         private float span;
+        private readonly LineWidths widths = new LineWidths();
         private static readonly Color XColor = new Color(0.95f, 0.4f, 0.4f);
         private static readonly Color YColor = new Color(0.25f, 0.8f, 0.5f);
         private static readonly Color ZColor = new Color(0.4f, 0.65f, 1);
@@ -31,6 +32,7 @@ namespace ARFunctionLab
                 if (Application.isPlaying) Destroy(graphics.gameObject);
                 else DestroyImmediate(graphics.gameObject);
             }
+            widths.Clear();
             graphics = new GameObject("Coordinate grid").transform;
             graphics.SetParent(transform, false);
             SurfaceAxis firstAxis;
@@ -61,7 +63,7 @@ namespace ARFunctionLab
                     Point(firstAxis, value, secondAxis, secondMin, formula.DependentAxis, 0),
                     Point(firstAxis, value, secondAxis, secondMax, formula.DependentAxis, 0),
                     grid,
-                    span * 0.001f);
+                    span * 0.0008f);
                 if (IsLabelTick(value, firstMax - firstMin))
                     AddLabel(
                         Number(value),
@@ -77,7 +79,7 @@ namespace ARFunctionLab
                     Point(firstAxis, firstMin, secondAxis, value, formula.DependentAxis, 0),
                     Point(firstAxis, firstMax, secondAxis, value, formula.DependentAxis, 0),
                     grid,
-                    span * 0.001f);
+                    span * 0.0008f);
                 if (IsLabelTick(value, secondMax - secondMin)
                     && Math.Abs(value - secondMin) > span * 1e-6)
                     AddLabel(
@@ -127,7 +129,7 @@ namespace ARFunctionLab
                 Point(axis, min, otherA, 0, otherB, 0),
                 Point(axis, max, otherA, 0, otherB, 0),
                 color,
-                span * 0.0025f);
+                span * 0.003f);
             AddLabel(
                 GraphCoordinates.Symbol(axis).ToString(),
                 Point(axis, max + span * 0.05f, otherA, 0, otherB, 0),
@@ -201,10 +203,14 @@ namespace ARFunctionLab
             line.positionCount = 2;
             line.SetPosition(0, a);
             line.SetPosition(1, b);
-            line.startWidth = width;
-            line.endWidth = width;
+            widths.Add(line, width);
             line.startColor = color;
             line.endColor = color;
+        }
+
+        private void LateUpdate()
+        {
+            widths.Apply(transform.lossyScale.x);
         }
 
         private void AddLabel(string text, Vector3 position, Color color, bool axis)

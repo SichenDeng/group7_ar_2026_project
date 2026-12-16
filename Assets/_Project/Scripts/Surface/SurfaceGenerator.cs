@@ -62,19 +62,22 @@ namespace ARFunctionLab
                     if (!formula.TryEvaluate(x, y, z, parameters, out output, out error)) { undefined++; continue; }
                     defined[index] = true;
                     outputs[index] = output;
-                    if (Math.Abs(output) > settings.maximumAbsoluteHeight) excluded++;
+                    if (Math.Abs(output) > settings.HeightLimit) excluded++;
                     else valid[index] = true;
                     double displayed = Math.Max(
-                        -settings.maximumAbsoluteHeight,
-                        Math.Min(settings.maximumAbsoluteHeight, output));
+                        -settings.HeightLimit,
+                        Math.Min(settings.HeightLimit, output));
                     GraphCoordinates.SetCoordinate(ref x, ref y, ref z, formula.DependentAxis, displayed);
                     samples[index] = GraphCoordinates.ToUnity(x, y, z);
                 }
             }
+            SnapToDomainBoundary(
+                size, defined, valid, outputs, samples, formula, parameters, settings.HeightLimit,
+                firstAxis, firstMin, firstMax, secondAxis, secondMin, secondMax);
             Vector3[] continuitySamples = (Vector3[])samples.Clone();
             ExtendToHeightLimit(
                 size, defined, valid, outputs, samples, formula, parameters,
-                settings.maximumAbsoluteHeight);
+                settings.HeightLimit);
             List<Vector3> vertices = new List<Vector3>(count);
             List<Vector2> uv = new List<Vector2>(count);
             List<int> triangles = new List<int>(settings.cells * settings.cells * 6);
@@ -87,9 +90,9 @@ namespace ARFunctionLab
                     int c = a + size;
                     int d = c + 1;
                     if (AddTriangle(a, c, b, valid, samples, continuitySamples, vertexMap, vertices, uv, triangles, size,
-                        formula, parameters, settings.maximumAbsoluteHeight)) discontinuities++;
+                        formula, parameters, settings.HeightLimit)) discontinuities++;
                     if (AddTriangle(b, c, d, valid, samples, continuitySamples, vertexMap, vertices, uv, triangles, size,
-                        formula, parameters, settings.maximumAbsoluteHeight)) discontinuities++;
+                        formula, parameters, settings.HeightLimit)) discontinuities++;
                 }
             }
             if (triangles.Count == 0)
@@ -118,6 +121,218 @@ namespace ARFunctionLab
             };
             message = "";
             return true;
+        }
+
+        /// <summary>
+        /// Chooses a display clip for formulas with vertical asymptotes, such as tan(x) or 1/x.
+        /// Without it their samples reach the full height limit and the graph becomes a tall
+        /// stack of walls. The clip covers 95% of the sampled heights with some headroom, and
+        /// is never lower than half the widest domain. Formulas without a sign-changing
+        /// asymptote on a coarse grid keep the full limit, so ordinary peaks and bowls stay whole.
+        /// Returns 0 when no extra clip applies.
+        /// </summary>
+        public static double SuggestHeightLimit(
+            ParsedFormula formula, SurfaceSettings settings, IDictionary<string, double> parameters)
+        {
+            if (formula == null || settings == null) return 0;
+            const int steps = 64;
+            SurfaceAxis firstAxis;
+            SurfaceAxis secondAxis;
+            GraphCoordinates.IndependentAxes(formula.DependentAxis, out firstAxis, out secondAxis);
+            double firstMin;
+            double firstMax;
+            double secondMin;
+            double secondMax;
+            settings.GetDomain(firstAxis, out firstMin, out firstMax);
+            settings.GetDomain(secondAxis, out secondMin, out secondMax);
+            int size = steps + 1;
+            var magnitudes = new List<double>(size * size);
+            var points = new Vector3[size * size];
+            var defined = new bool[size * size];
+            for (int j = 0; j < size; j++)
+            {
+                for (int i = 0; i < size; i++)
+                {
+                    double x = 0;
+                    double y = 0;
+                    double z = 0;
+                    GraphCoordinates.SetCoordinate(ref x, ref y, ref z, firstAxis,
+                        firstMin + (firstMax - firstMin) * i / steps);
+                    GraphCoordinates.SetCoordinate(ref x, ref y, ref z, secondAxis,
+                        secondMin + (secondMax - secondMin) * j / steps);
+                    double output;
+                    EvaluationError error;
+                    if (!formula.TryEvaluate(x, y, z, parameters, out output, out error)
+                        || !FunctionCatalog.IsFinite(output)) continue;
+                    magnitudes.Add(Math.Abs(output));
+                    defined[j * size + i] = true;
+                    GraphCoordinates.SetCoordinate(ref x, ref y, ref z, formula.DependentAxis,
+                        Math.Max(-settings.maximumAbsoluteHeight, Math.Min(settings.maximumAbsoluteHeight, output)));
+                    points[j * size + i] = GraphCoordinates.ToUnity(x, y, z);
+                }
+            }
+            if (magnitudes.Count == 0 || !HasAsymptote(size, defined, points, formula, parameters,
+                    settings.maximumAbsoluteHeight)) return 0;
+            magnitudes.Sort();
+            double typical = magnitudes[(int)Math.Floor(0.95 * (magnitudes.Count - 1))];
+            double halfDomain = Math.Max(firstMax - firstMin, secondMax - secondMin) * 0.5;
+            double limit = Math.Max(typical * 1.25, halfDomain);
+            return limit < settings.maximumAbsoluteHeight ? limit : 0;
+        }
+
+        private static bool HasAsymptote(
+            int size,
+            bool[] defined,
+            Vector3[] points,
+            ParsedFormula formula,
+            IDictionary<string, double> parameters,
+            double maximumAbsoluteHeight)
+        {
+            for (int j = 0; j < size; j++)
+            {
+                for (int i = 0; i < size; i++)
+                {
+                    int index = j * size + i;
+                    if (!defined[index]) continue;
+                    // Also look across one undefined sample, which is where a grid point lands
+                    // exactly on a pole such as x = 0 for 1/x.
+                    for (int reach = 1; reach <= 2; reach++)
+                    {
+                        if (i + reach < size && defined[index + reach]
+                            && (reach == 1 || !defined[index + 1])
+                            && !DiscontinuityDetector.IsContinuous(
+                                formula, parameters, points[index], points[index + reach], maximumAbsoluteHeight))
+                            return true;
+                        if (j + reach < size && defined[index + reach * size]
+                            && (reach == 1 || !defined[index + size])
+                            && !DiscontinuityDetector.IsContinuous(
+                                formula, parameters, points[index], points[index + reach * size], maximumAbsoluteHeight))
+                            return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Grid points just outside a domain edge, such as the rim of sqrt(16 - x^2 - y^2), move
+        /// onto the edge itself. A bisection along the grid edge toward a defined neighbour finds
+        /// the last defined point, so hemispheres and ellipsoids reach their rim instead of
+        /// stopping one cell short with a jagged edge.
+        /// </summary>
+        private static void SnapToDomainBoundary(
+            int size,
+            bool[] defined,
+            bool[] valid,
+            double[] outputs,
+            Vector3[] samples,
+            ParsedFormula formula,
+            IDictionary<string, double> parameters,
+            double heightLimit,
+            SurfaceAxis firstAxis,
+            double firstMin,
+            double firstMax,
+            SurfaceAxis secondAxis,
+            double secondMin,
+            double secondMax)
+        {
+            bool[] originalDefined = (bool[])defined.Clone();
+            int cells = size - 1;
+            for (int j = 0; j < size; j++)
+            {
+                for (int i = 0; i < size; i++)
+                {
+                    int index = j * size + i;
+                    if (originalDefined[index]) continue;
+                    double outsideFirst = firstMin + (firstMax - firstMin) * i / cells;
+                    double outsideSecond = secondMin + (secondMax - secondMin) * j / cells;
+                    double bestGap = double.MaxValue;
+                    double bestFirst = 0;
+                    double bestSecond = 0;
+                    double bestOutput = 0;
+                    // Side neighbours first, then diagonals, so cells whose only defined corner is
+                    // diagonal still close at the rim.
+                    for (int n = 0; n < 8; n++)
+                    {
+                        int ni = i + NeighbourI[n];
+                        int nj = j + NeighbourJ[n];
+                        if (n >= 4 && bestGap != double.MaxValue) break;
+                        if (ni < 0 || nj < 0 || ni >= size || nj >= size || !originalDefined[nj * size + ni])
+                            continue;
+                        double insideFirst = firstMin + (firstMax - firstMin) * ni / cells;
+                        double insideSecond = secondMin + (secondMax - secondMin) * nj / cells;
+                        double insideOutput = outputs[nj * size + ni];
+                        double outFirst = outsideFirst;
+                        double outSecond = outsideSecond;
+                        for (int step = 0; step < 30; step++)
+                        {
+                            double midFirst = (insideFirst + outFirst) * 0.5;
+                            double midSecond = (insideSecond + outSecond) * 0.5;
+                            double midOutput;
+                            if (TryEvaluate(formula, parameters, firstAxis, midFirst, secondAxis, midSecond, out midOutput))
+                            {
+                                insideFirst = midFirst;
+                                insideSecond = midSecond;
+                                insideOutput = midOutput;
+                            }
+                            else
+                            {
+                                outFirst = midFirst;
+                                outSecond = midSecond;
+                            }
+                        }
+                        double gap = Math.Abs(outsideFirst - insideFirst) + Math.Abs(outsideSecond - insideSecond);
+                        double moved = Math.Abs(insideFirst - (firstMin + (firstMax - firstMin) * ni / cells))
+                            + Math.Abs(insideSecond - (secondMin + (secondMax - secondMin) * nj / cells));
+                        double cellSize = Math.Abs(firstMax - firstMin) / cells + Math.Abs(secondMax - secondMin) / cells;
+                        // An edge on the grid line itself (asin at y = 1) needs no extra vertex, and
+                        // one would coincide with its neighbour and leave zero-area triangles.
+                        if (moved < cellSize * 1e-3) continue;
+                        if (gap < bestGap)
+                        {
+                            bestGap = gap;
+                            bestFirst = insideFirst;
+                            bestSecond = insideSecond;
+                            bestOutput = insideOutput;
+                        }
+                    }
+                    if (bestGap == double.MaxValue) continue;
+
+                    defined[index] = true;
+                    outputs[index] = bestOutput;
+                    valid[index] = Math.Abs(bestOutput) <= heightLimit;
+                    double x = 0;
+                    double y = 0;
+                    double z = 0;
+                    GraphCoordinates.SetCoordinate(ref x, ref y, ref z, firstAxis, bestFirst);
+                    GraphCoordinates.SetCoordinate(ref x, ref y, ref z, secondAxis, bestSecond);
+                    GraphCoordinates.SetCoordinate(ref x, ref y, ref z, formula.DependentAxis,
+                        Math.Max(-heightLimit, Math.Min(heightLimit, bestOutput)));
+                    samples[index] = GraphCoordinates.ToUnity(x, y, z);
+                }
+            }
+        }
+
+        private static readonly int[] NeighbourI = { -1, 1, 0, 0, -1, 1, -1, 1 };
+        private static readonly int[] NeighbourJ = { 0, 0, -1, 1, -1, -1, 1, 1 };
+
+        private static bool TryEvaluate(
+            ParsedFormula formula,
+            IDictionary<string, double> parameters,
+            SurfaceAxis firstAxis,
+            double first,
+            SurfaceAxis secondAxis,
+            double second,
+            out double output)
+        {
+            double x = 0;
+            double y = 0;
+            double z = 0;
+            GraphCoordinates.SetCoordinate(ref x, ref y, ref z, firstAxis, first);
+            GraphCoordinates.SetCoordinate(ref x, ref y, ref z, secondAxis, second);
+            EvaluationError error;
+            return formula.TryEvaluate(x, y, z, parameters, out output, out error)
+                && FunctionCatalog.IsFinite(output);
         }
 
         /// <summary>
@@ -218,6 +433,8 @@ namespace ARFunctionLab
             double maximumAbsoluteHeight)
         {
             if (!valid[a] || !valid[b] || !valid[c]) return false;
+            // Rim vertices snapped onto a domain edge can line up with their neighbours.
+            if (Vector3.Cross(samples[b] - samples[a], samples[c] - samples[a]).sqrMagnitude < 1e-16f) return false;
             if (!DiscontinuityDetector.IsContinuous(formula, parameters, continuitySamples[a], continuitySamples[b], maximumAbsoluteHeight)
                 || !DiscontinuityDetector.IsContinuous(formula, parameters, continuitySamples[b], continuitySamples[c], maximumAbsoluteHeight)
                 || !DiscontinuityDetector.IsContinuous(formula, parameters, continuitySamples[c], continuitySamples[a], maximumAbsoluteHeight))

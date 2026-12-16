@@ -27,37 +27,56 @@ namespace ARFunctionLab
 
             double endpointJump = Math.Abs(fromOutput - toOutput);
             double tolerance = Math.Max(1e-6, endpointJump * 0.55);
-            return MatchesEdge(
-                       formula, parameters, fromMath, toMath, fromOutput, toOutput,
-                       0.25, tolerance, maximumAbsoluteHeight)
-                   && MatchesEdge(
-                       formula, parameters, fromMath, toMath, fromOutput, toOutput,
-                       0.5, tolerance, maximumAbsoluteHeight)
-                   && MatchesEdge(
-                       formula, parameters, fromMath, toMath, fromOutput, toOutput,
-                       0.75, tolerance, maximumAbsoluteHeight);
+            bool linear = true;
+            for (int k = 1; k <= 3; k++)
+            {
+                double t = k * 0.25;
+                Vector3 point = Vector3.Lerp(fromMath, toMath, (float)t);
+                double sampled;
+                EvaluationError error;
+                // An undefined or out-of-range sample inside the edge is a gap, not a zero.
+                if (!formula.TryEvaluate(point.x, point.y, point.z, parameters, out sampled, out error)
+                    || !FunctionCatalog.IsFinite(sampled)
+                    || Math.Abs(sampled) > maximumAbsoluteHeight) return false;
+                if (Math.Abs(sampled - (fromOutput + (toOutput - fromOutput) * t)) > tolerance)
+                    linear = false;
+            }
+            if (linear) return true;
+            // A wavy edge, such as sin(x) on a wide domain where one cell spans much of a
+            // period, also strays from the straight line. Follow the sign change down to a tiny
+            // interval: at a real zero the two sides meet, at a pole or jump they stay apart.
+            return SidesMeet(formula, parameters, fromMath, toMath, fromOutput, toOutput, endpointJump);
         }
 
-        private static bool MatchesEdge(
+        private static bool SidesMeet(
             ParsedFormula formula,
             IDictionary<string, double> parameters,
             Vector3 from,
             Vector3 to,
             double fromOutput,
             double toOutput,
-            double t,
-            double tolerance,
-            double maximumAbsoluteHeight)
+            double endpointJump)
         {
-            Vector3 point = Vector3.Lerp(from, to, (float)t);
-            double sampled;
-            EvaluationError error;
-            if (!formula.TryEvaluate(
-                point.x, point.y, point.z, parameters, out sampled, out error)) return false;
-            if (!FunctionCatalog.IsFinite(sampled) || Math.Abs(sampled) > maximumAbsoluteHeight)
-                return false;
-            double linear = fromOutput + (toOutput - fromOutput) * t;
-            return Math.Abs(sampled - linear) <= tolerance;
+            double low = 0;
+            double high = 1;
+            double lowOutput = fromOutput;
+            double highOutput = toOutput;
+            for (int step = 0; step < 40; step++)
+            {
+                double middle = (low + high) * 0.5;
+                double sampled;
+                EvaluationError error;
+                if (!formula.TryEvaluate(
+                        from.x + (double)(to.x - from.x) * middle,
+                        from.y + (double)(to.y - from.y) * middle,
+                        from.z + (double)(to.z - from.z) * middle,
+                        parameters, out sampled, out error)
+                    || !FunctionCatalog.IsFinite(sampled)) return false;
+                if (sampled == 0) return true;
+                if (Math.Sign(sampled) == Math.Sign(lowOutput)) { low = middle; lowOutput = sampled; }
+                else { high = middle; highOutput = sampled; }
+            }
+            return Math.Abs(highOutput - lowOutput) <= Math.Max(1e-9, endpointJump * 1e-3);
         }
     }
 }

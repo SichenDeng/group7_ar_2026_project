@@ -101,6 +101,7 @@ namespace ARFunctionLab
         private bool Generate(ParsedFormula formula, SurfaceSettings candidate, Dictionary<string, double> parameters, out string message)
         {
             SurfaceResult result;
+            candidate.displayHeightLimit = SurfaceGenerator.SuggestHeightLimit(formula, candidate, parameters);
             if (!new SurfaceGenerator().TryGenerate(formula, candidate, parameters, out result, out message)) return false;
             Mesh oldMesh = ownedMesh;
             ownedMesh = result.Mesh;

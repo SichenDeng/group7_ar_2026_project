@@ -9,14 +9,65 @@ namespace ARFunctionLab
         public readonly Vector3 FormulaPosition;
         public readonly Vector3 SurfacePosition;
         public readonly WhiteboardInk Ink;
+        private readonly Renderer[] background;
+        private readonly GameObject[] board;
 
-        private ClassroomStage(Bounds interior, Transform start, Transform formula, Transform surface, WhiteboardInk ink)
+        /// <summary>True while the room is hidden so passthrough shows the real surroundings.</summary>
+        public bool ShowsRealBackground { get; private set; }
+
+        /// <summary>False while the whiteboard, tray, pen and ink are hidden in the real room.</summary>
+        public bool ShowsBoard { get; private set; } = true;
+
+        /// <summary>Parts kept in both modes: the board you write on, its tray and the pen.</summary>
+        private static readonly string[] KeptRoots = { "Whiteboard", "MarkerTray", "WhiteboardMarker", "WritingSurface" };
+
+        private ClassroomStage(Bounds interior, Transform start, Transform formula, Transform surface, WhiteboardInk ink,
+            Transform room)
         {
             Interior = interior;
             PlayerStart = start.position;
             FormulaPosition = formula.position;
             SurfacePosition = surface.position;
             Ink = ink;
+            var hidden = new System.Collections.Generic.List<Renderer>();
+            foreach (Renderer renderer in room.GetComponentsInChildren<Renderer>(true))
+                if (!IsKept(renderer.transform, room)) hidden.Add(renderer);
+            background = hidden.ToArray();
+            var boardRoots = new System.Collections.Generic.List<GameObject>();
+            foreach (Transform part in room.GetComponentsInChildren<Transform>(true))
+                if (System.Array.IndexOf(KeptRoots, part.name) >= 0
+                    && (part.parent == null || !IsKept(part.parent, room)))
+                    boardRoots.Add(part.gameObject);
+            board = boardRoots.ToArray();
+        }
+
+        /// <summary>
+        /// Hides or shows the whiteboard with its tray, pen and strokes. A held pen goes back to
+        /// the tray when it is hidden, and the strokes stay so they return with the board.
+        /// </summary>
+        public void SetBoardVisible(bool visible)
+        {
+            ShowsBoard = visible;
+            foreach (GameObject part in board)
+                if (part != null) part.SetActive(visible);
+        }
+
+        /// <summary>
+        /// Hides the classroom architecture and furniture so the camera's passthrough shows the real
+        /// room, or shows them again. The whiteboard, tray and pen stay so writing still works.
+        /// </summary>
+        public void SetRealBackground(bool real)
+        {
+            ShowsRealBackground = real;
+            foreach (Renderer renderer in background)
+                if (renderer != null) renderer.enabled = !real;
+        }
+
+        private static bool IsKept(Transform part, Transform room)
+        {
+            for (Transform t = part; t != null && t != room; t = t.parent)
+                if (System.Array.IndexOf(KeptRoots, t.name) >= 0) return true;
+            return false;
         }
 
         public static ClassroomStage Load(Material inkMaterial)
@@ -74,7 +125,7 @@ namespace ARFunctionLab
             var ink = board.gameObject.AddComponent<WhiteboardInk>();
             ink.Bind(marker, inkMaterial);
             room.SetActive(true);
-            return new ClassroomStage(bounds, start, formula, surface, ink);
+            return new ClassroomStage(bounds, start, formula, surface, ink, room.transform);
         }
 
         private static Transform Find(Transform[] parts, string name)

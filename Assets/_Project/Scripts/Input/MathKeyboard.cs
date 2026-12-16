@@ -16,6 +16,21 @@ namespace ARFunctionLab
         /// field on the panel can borrow the keyboard. Return true when the key was handled.
         /// </summary>
         public Func<string, bool> Intercept;
+        private int currentTab;
+        private string firstVariable = "x";
+        private string secondVariable = "y";
+
+        /// <summary>
+        /// Sets the two variable keys on the 123 tab to the formula's inputs: x and y for
+        /// z = f(x, y), x and z for y = f(x, z), y and z for x = f(y, z).
+        /// </summary>
+        public void SetVariables(string first, string second)
+        {
+            if (first == firstVariable && second == secondVariable) return;
+            firstVariable = first;
+            secondVariable = second;
+            if (keys != null && currentTab == 0) ShowTab(0);
+        }
 
         public void Initialize(FormulaEditor model, Action submit)
         {
@@ -79,6 +94,7 @@ namespace ARFunctionLab
 
         public void ShowTab(int index)
         {
+            currentTab = index;
             for (int i = keys.childCount - 1; i >= 0; i--)
             {
                 keys.GetChild(i).gameObject.SetActive(false);
@@ -88,8 +104,8 @@ namespace ARFunctionLab
                 tabs[i].GetComponent<Image>().color = i == index ? UIFactory.SelectedTab : UIFactory.Paper;
             if (index == 0)
             {
-                string[] labels = { "<i>x</i>", "<i>y</i>", "π", "e", "7", "8", "9", "×", "□²", "□<sup>□</sup>", "√□", "|□|", "4", "5", "6", "−", "a/b", "(", ")", ",", "1", "2", "3", "+" };
-                string[] commands = { "x", "y", "π", "e", "7", "8", "9", "*", "square", "power", "sqrt", "abs", "4", "5", "6", "-", "fraction", "group", "exit", ",", "1", "2", "3", "+" };
+                string[] labels = { "<i>" + firstVariable + "</i>", "<i>" + secondVariable + "</i>", "π", "e", "7", "8", "9", "×", "□²", "□<sup>□</sup>", "√□", "|□|", "4", "5", "6", "−", "a/b", "(", ")", ",", "1", "2", "3", "+" };
+                string[] commands = { firstVariable, secondVariable, "π", "e", "7", "8", "9", "*", "square", "power", "sqrt", "abs", "4", "5", "6", "-", "fraction", "group", "exit", ",", "1", "2", "3", "+" };
                 for (int i = 0; i < labels.Length; i++) Key(labels[i], commands[i], i % 8, i / 8, 8);
                 string[] footer = { "0", ".", "/", "left", "right", "delete", "plot" };
                 Key("0", "0", 0, 3, 8, 2);

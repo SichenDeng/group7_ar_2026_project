@@ -204,7 +204,7 @@ namespace ARFunctionLab
                 {
                     defined[i] = true;
                     outputs[i] = output;
-                    if (Math.Abs(output) > surface.maximumAbsoluteHeight)
+                    if (Math.Abs(output) > surface.HeightLimit)
                         curve.ExcludedSamples++;
                     else
                     {
@@ -212,8 +212,8 @@ namespace ARFunctionLab
                         curve.ValidSamples++;
                     }
                     output = Math.Max(
-                        -surface.maximumAbsoluteHeight,
-                        Math.Min(surface.maximumAbsoluteHeight, output));
+                        -surface.HeightLimit,
+                        Math.Min(surface.HeightLimit, output));
                     GraphCoordinates.SetCoordinate(
                         ref x, ref y, ref z, formula.DependentAxis, output);
                     points[i] = GraphCoordinates.ToUnity(x, y, z);
@@ -225,14 +225,14 @@ namespace ARFunctionLab
             {
                 if (!defined[i - 1] || !defined[i]) continue;
                 if (!DiscontinuityDetector.IsContinuous(
-                    formula, parameters, points[i - 1], points[i], surface.maximumAbsoluteHeight))
+                    formula, parameters, points[i - 1], points[i], surface.HeightLimit))
                 {
                     SnapToHeightLimit(
                         ref points[i - 1], outputs[i - 1], formula.DependentAxis,
-                        surface.maximumAbsoluteHeight);
+                        surface.HeightLimit);
                     SnapToHeightLimit(
                         ref points[i], outputs[i], formula.DependentAxis,
-                        surface.maximumAbsoluteHeight);
+                        surface.HeightLimit);
                     visible[i - 1] = true;
                     visible[i] = true;
                     discontinuityBefore[i] = true;

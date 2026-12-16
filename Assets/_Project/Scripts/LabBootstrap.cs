@@ -107,6 +107,7 @@ namespace ARFunctionLab
             InputUI.graphRoot = graph.transform;
             viewport.Sidebar = panel;
             InputUI.Build();
+            if (quest && classroom != null) BuildRoomControls(canvasObject.transform, classroom);
             if (quest) StartCoroutine(GetComponent<QuestRig>().PlaceContent(camera, canvasObject.transform, graph.transform, classroom));
             RectTransform controls = UIFactory.Rect(
                 "View controls", canvasObject.transform, 28, quest ? 872 : 883, quest ? 612 : 380, quest ? 68 : 44);
@@ -155,5 +156,40 @@ namespace ARFunctionLab
                 if (quest) StartCoroutine(GetComponent<QuestRig>().PlaceContent(camera, canvasObject.transform, graph.transform, classroom));
             }
         }
+
+        /// <summary>
+        /// A row under the view controls. "Real room" hides the virtual classroom so passthrough
+        /// shows the real surroundings; in that mode "Hide board" also removes the whiteboard,
+        /// its tray, pen and ink, leaving only the panel and the graph.
+        /// </summary>
+        private void BuildRoomControls(Transform canvas, ClassroomStage classroom)
+        {
+            RectTransform row = UIFactory.Rect("Room controls", canvas, 28, 948, 612, 44);
+            Button background = null;
+            Button board = null;
+            background = UIFactory.Button("Background toggle", row, 0, 0, 160, 44, "Real room", delegate
+            {
+                bool real = !classroom.ShowsRealBackground;
+                classroom.SetRealBackground(real);
+                // The virtual walls no longer exist to keep the view inside.
+                var boundary = FindFirstObjectByType<ClassroomCameraBoundary>();
+                if (boundary != null) boundary.enabled = !real;
+                if (!real) classroom.SetBoardVisible(true);
+                Label(background).text = real ? "Virtual room" : "Real room";
+                Label(board).text = "Hide board";
+                board.gameObject.SetActive(real);
+            });
+            board = UIFactory.Button("Board toggle", row, 170, 0, 160, 44, "Hide board", delegate
+            {
+                bool visible = !classroom.ShowsBoard;
+                classroom.SetBoardVisible(visible);
+                Label(board).text = visible ? "Hide board" : "Show board";
+            });
+            Label(background).fontSize = 18;
+            Label(board).fontSize = 18;
+            board.gameObject.SetActive(false);
+        }
+
+        private static TextMeshProUGUI Label(Button button) => button.GetComponentInChildren<TextMeshProUGUI>(true);
     }
 }
